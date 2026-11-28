@@ -125,6 +125,7 @@
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
       <button type="button" class="btn btn-primary btn-sm" onclick="toggleEl('payout-{{ m.id }}')">Выплатить ЗП</button>
       <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('adjust-{{ m.id }}')">± Премия / Штраф</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('percent-{{ m.id }}')">Задать %</button>
       <a href="/masters/{{ m.id }}/payslip?{{ period_qs }}" target="_blank" class="btn btn-secondary btn-sm">Расчётка (А4)</a>
       <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('edit-{{ m.id }}')">Карточка</button>
       <form method="post" action="/masters/{{ m.id }}/archive" onsubmit="return confirm('{% if m.is_active %}Переместить мастера в архив?{% else %}Восстановить мастера из архива?{% endif %}');">
@@ -158,6 +159,41 @@
       <div style="font-size:15px; font-weight:600;">{{ s.work_revenue|rub }}</div>
       <div style="font-size:11px;" class="text-muted">Закрыто: {{ s.paid_count }} • Ср. чек: {{ s.avg_check|rub }}</div>
     </div>
+  </div>
+
+  <!-- Форма массовой установки процента -->
+  <div id="percent-{{ m.id }}" style="display:none; padding:14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; margin-bottom:12px;">
+    <strong style="display:block; margin-bottom:10px;">Единый процент за работу для {{ m.name }}</strong>
+    <form method="post" action="/masters/{{ m.id }}/apply-percent" onsubmit="return confirm('Пересчитать процент мастера в выбранных заказах?');">
+      <input type="hidden" name="year" value="{{ selected_year }}">
+      <input type="hidden" name="month" value="{{ selected_month }}">
+      <input type="hidden" name="date_from" value="{{ date_from }}">
+      <input type="hidden" name="date_to" value="{{ date_to }}">
+      <div class="form-grid">
+        <div>
+          <label>Новый процент (%)</label>
+          <input type="number" step="0.5" min="0" max="100" name="percent" value="{{ m.default_percent }}" required>
+        </div>
+        <div>
+          <label>К каким заказам применить</label>
+          <select name="scope">
+            <option value="period">Только за выбранный период ({{ period_label }})</option>
+            <option value="all">Ко всем заказам мастера за всё время</option>
+            <option value="default_only">Только для новых заказов (старые не трогать)</option>
+          </select>
+        </div>
+        <div style="display:flex; align-items:end; padding-bottom:8px;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+            <input type="checkbox" name="update_default" value="1" checked style="width:auto;">
+            Обновить ставку по умолчанию
+          </label>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="submit" class="btn btn-primary btn-sm">Применить</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('percent-{{ m.id }}')">Отмена</button>
+      </div>
+    </form>
   </div>
 
   <!-- Форма выплаты ЗП -->

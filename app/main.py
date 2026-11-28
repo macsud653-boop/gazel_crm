@@ -554,6 +554,40 @@ def update_master_percent(master_id: int, default_percent: float = Form(...), db
     return RedirectResponse(url="/masters", status_code=303)
 
 
+
+@app.post("/masters/{master_id}/apply-percent")
+def apply_master_percent(
+    master_id: int,
+    percent: float = Form(...),
+    scope: str = Form("period"),
+    update_default: Optional[str] = Form(None),
+    year: str = Form("all"),
+    month: str = Form("all"),
+    date_from: str = Form(""),
+    date_to: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    master = db.query(models.Master).filter(models.Master.id == master_id).first()
+    if master:
+        if update_default == "1" or scope == "default_only":
+            master.default_percent = percent
+
+        if scope in ("period", "all"):
+            d_from = parse_opt_date(date_from)
+            d_to = parse_opt_date(date_to)
+            for o in master.orders:
+                if scope == "all":
+                    o.master_percent = percent
+                else:
+                    ref_date = (o.paid_date or o.created_date) if o.status == "Оплачено" else o.created_date
+                    if in_period(ref_date, year, month, d_from, d_to):
+                        o.master_percent = percent
+        db.commit()
+
+    qs = urlencode({"year": year, "month": month, "date_from": date_from, "date_to": date_to})
+    return RedirectResponse(url=f"/masters?{qs}", status_code=303)
+
+
 @app.post("/masters/{master_id}/archive")
 def toggle_archive_master(master_id: int, db: Session = Depends(get_db)):
     master = db.query(models.Master).filter(models.Master.id == master_id).first()
