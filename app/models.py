@@ -1,62 +1,56 @@
 from datetime import date
-from sqlalchemy import Column, Integer, String, Float, Date, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, Date, Boolean, ForeignKey
 from sqlalchemy.orm import relationship
 from app.database import Base
 
-ACCOUNTS = [
-    "Наличные",
-    "Расчетный счет",
-    "Перевод",
-    "Терминал",
-    "Внешние средства",
-]
-
-ORDER_STATUSES = [
-    "В работе",
-    "Ожидает оплаты",
-    "Оплачено",
-]
+ORDER_STATUSES = ["В работе", "Ожидает оплаты", "Оплачено"]
+ACCOUNTS = ["Наличные", "Расчетный счет", "Перевод", "Терминал", "Внешние средства"]
 
 
 class Master(Base):
     __tablename__ = "masters"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, unique=True, nullable=False)
+    name = Column(String, nullable=False)
     default_percent = Column(Float, default=40.0)
+    phone = Column(String, default="")
+    hire_date = Column(Date, nullable=True)
+    bank_details = Column(String, default="")
+    notes = Column(String, default="")
+    is_active = Column(Boolean, default=True)
 
     orders = relationship("Order", back_populates="master")
+    operations = relationship("MasterOperation", back_populates="master", cascade="all, delete-orphan")
 
 
 class Order(Base):
     __tablename__ = "orders"
 
     id = Column(Integer, primary_key=True, index=True)
-    created_date = Column(Date, default=date.today, nullable=False)
+    created_date = Column(Date, default=date.today)
     car_number = Column(String, nullable=False)
     master_id = Column(Integer, ForeignKey("masters.id"), nullable=False)
     master_percent = Column(Float, default=40.0)
     discount_percent = Column(Float, default=0.0)
-    status = Column(String, default="В работе", nullable=False)
+    status = Column(String, default="В работе")
     payment_account = Column(String, default="Расчетный счет")
     paid_date = Column(Date, nullable=True)
     comment = Column(String, default="")
 
     master = relationship("Master", back_populates="orders")
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
-    transactions = relationship("Transaction", back_populates="order", cascade="all, delete-orphan")
 
     @property
     def work_total(self) -> float:
-        return round(sum(item.work_price for item in self.items), 2)
+        return round(sum(i.work_price for i in self.items), 2)
 
     @property
     def parts_buy_total(self) -> float:
-        return round(sum(item.part_buy_price for item in self.items), 2)
+        return round(sum(i.part_buy_price for i in self.items), 2)
 
     @property
     def parts_sell_total(self) -> float:
-        return round(sum(item.part_sell_price for item in self.items), 2)
+        return round(sum(i.part_sell_price for i in self.items), 2)
 
     @property
     def parts_margin(self) -> float:
@@ -64,13 +58,12 @@ class Order(Base):
 
     @property
     def client_total(self) -> float:
-        work_with_discount = self.work_total * (1 - self.discount_percent / 100)
-        return round(work_with_discount + self.parts_sell_total, 2)
+        discounted_work = self.work_total * (1 - (self.discount_percent or 0.0) / 100.0)
+        return round(discounted_work + self.parts_sell_total, 2)
 
     @property
     def master_salary(self) -> float:
-        work_with_discount = self.work_total * (1 - self.discount_percent / 100)
-        return round(work_with_discount * (self.master_percent / 100), 2)
+        return round(self.work_total * (self.master_percent or 0.0) / 100.0, 2)
 
 
 class OrderItem(Base):
@@ -91,13 +84,26 @@ class Transaction(Base):
     __tablename__ = "transactions"
 
     id = Column(Integer, primary_key=True, index=True)
-    tx_date = Column(Date, default=date.today, nullable=False)
+    tx_date = Column(Date, default=date.today)
     account = Column(String, nullable=False)
-    tx_type = Column(String, nullable=False)  # "Приход" или "Расход"
+    tx_type = Column(String, nullable=False)  # Приход / Расход
     amount = Column(Float, nullable=False)
     category = Column(String, default="Прочее")
     description = Column(String, default="")
     car_number = Column(String, default="")
     order_id = Column(Integer, ForeignKey("orders.id"), nullable=True)
 
-    order = relationship("Order", back_populates="transactions")
+
+class MasterOperation(Base):
+    __tablename__ = "master_operations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    master_id = Column(Integer, ForeignKey("masters.id"), nullable=False)
+    op_date = Column(Date, default=date.today, nullable=False)
+    op_type = Column(String, nullable=False)  # Выплата ЗП / Аванс / Премия / Удержание
+    amount = Column(Float, nullable=False)
+    account = Column(String, default="")
+    comment = Column(String, default="")
+    transaction_id = Column(Integer, ForeignKey("transactions.id"), nullable=True)
+
+    master = relationship("Master", back_populates="operations")
