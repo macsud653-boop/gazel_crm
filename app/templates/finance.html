@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <h1>Финансы (ДДС)</h1>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi total">
+    <div class="kpi-label">Общий остаток</div>
+    <div class="kpi-value">{{ total_balance|rub }}</div>
+  </div>
+  {% for acc, bal in balances.items() %}
+  <div class="kpi">
+    <div class="kpi-label">{{ acc }}</div>
+    <div class="kpi-value">{{ bal|rub }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <h3 style="margin-bottom: 12px;">+ Ручной ввод (Приход / Расход / Закупка)</h3>
+    <form method="post" action="/finance/add">
+      <div class="form-grid">
+        <div>
+          <label>Дата</label>
+          <input type="date" name="tx_date" value="{{ today }}" required>
+        </div>
+        <div>
+          <label>Счет</label>
+          <select name="account">
+            {% for acc in accounts %}
+            <option value="{{ acc }}">{{ acc }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Тип</label>
+          <select name="tx_type">
+            <option value="Расход">Расход</option>
+            <option value="Приход">Приход</option>
+          </select>
+        </div>
+        <div>
+          <label>Сумма (₽)</label>
+          <input type="number" step="0.01" name="amount" required placeholder="0.00">
+        </div>
+        <div>
+          <label>Категория</label>
+          <input type="text" name="category" placeholder="Запчасти / Инструмент / Аренда" value="Запчасти">
+        </div>
+        <div>
+          <label>Описание / Госномер</label>
+          <input type="text" name="description" placeholder="Комментарий">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary">Добавить операцию</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom: 12px;">⇄ Перемещение между счетами</h3>
+    <form method="post" action="/finance/transfer">
+      <div class="form-grid">
+        <div>
+          <label>Дата</label>
+          <input type="date" name="tx_date" value="{{ today }}" required>
+        </div>
+        <div>
+          <label>Откуда</label>
+          <select name="from_account">
+            {% for acc in accounts %}
+            <option value="{{ acc }}">{{ acc }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Куда</label>
+          <select name="to_account">
+            {% for acc in accounts %}
+            <option value="{{ acc }}">{{ acc }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Сумма (₽)</label>
+          <input type="number" step="0.01" name="amount" required placeholder="0.00">
+        </div>
+      </div>
+      <button type="submit" class="btn btn-secondary">Перевести</button>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="padding: 0; overflow: hidden;">
+  <table>
+    <thead>
+      <tr>
+        <th>Дата</th>
+        <th>Счет</th>
+        <th>Тип</th>
+        <th>Сумма</th>
+        <th>Категория</th>
+        <th>Описание</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for tx in transactions %}
+      <tr>
+        <td>{{ tx.tx_date.strftime('%d.%m.%Y') }}</td>
+        <td>{{ tx.account }}</td>
+        <td>{{ tx.tx_type }}</td>
+        <td class="{% if tx.tx_type == 'Приход' %}text-green{% else %}text-red{% endif %}">
+          {% if tx.tx_type == 'Приход' %}+{% else %}-{% endif %}{{ tx.amount|rub }}
+        </td>
+        <td>{{ tx.category }}</td>
+        <td>{{ tx.description }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" style="text-align:center; color:var(--muted); padding:28px;">Операций пока нет</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

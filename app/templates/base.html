@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ГАЗельСервисСпб | {{ page_title }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">Г</div>
+      <div>ГАЗЕЛЬ<br>СЕРВИС СПБ</div>
+    </div>
+    <a href="/finance" class="nav-link {% if active == 'finance' %}active{% endif %}">Финансы (ДДС)</a>
+    <a href="/orders" class="nav-link {% if active == 'orders' %}active{% endif %}">Заказ-наряды</a>
+    <a href="/masters" class="nav-link {% if active == 'masters' %}active{% endif %}">Мастера</a>
+  </aside>
+
+  <main class="main">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <h1>Мастера и зарплата</h1>
+</div>
+
+<div class="card" style="padding: 0; overflow: hidden;">
+  <table>
+    <thead>
+      <tr>
+        <th>Мастер</th>
+        <th>Ставка по умолчанию (%)</th>
+        <th>Всего заказов</th>
+        <th>Оплаченных заказов</th>
+        <th>Начислено ЗП (по оплаченным)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in master_stats %}
+      <tr>
+        <td><strong>{{ row.master.name }}</strong></td>
+        <td>
+          <form method="post" action="/masters/{{ row.master.id }}/percent" style="display:flex; gap:6px; align-items:center;">
+            <input type="number" step="0.5" min="0" max="100" name="default_percent" value="{{ row.master.default_percent }}" style="width:80px; padding:5px 8px;">
+            <button type="submit" class="btn btn-secondary btn-sm">Сохранить</button>
+          </form>
+        </td>
+        <td>{{ row.total_orders }}</td>
+        <td>{{ row.paid_orders }}</td>
+        <td class="text-green">{{ row.salary_total|rub }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom: 12px;">+ Добавить мастера</h3>
+  <form method="post" action="/masters/add" style="display:flex; gap:12px; align-items:end; flex-wrap:wrap;">
+    <div>
+      <label>Имя</label>
+      <input type="text" name="name" required placeholder="Например: Дмитрий">
+    </div>
+    <div>
+      <label>Процент по умолчанию (%)</label>
+      <input type="number" step="0.5" min="0" max="100" name="default_percent" value="40" required>
+    </div>
+    <button type="submit" class="btn btn-primary">Добавить</button>
+  </form>
+</div>
+{% endblock %}
