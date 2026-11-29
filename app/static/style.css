@@ -2,7 +2,7 @@
   --bg: #f3f5f8;
   --surface: #ffffff;
   --sidebar: #f8f9fb;
-  --border: #e2e8f0;
+  --border: rgba(255, 255, 255, 0.12);
   --text: #1e293b;
   --muted: #64748b;
   --primary: #2563eb;
@@ -111,7 +111,7 @@ h1 { font-size: 26px; font-weight: 700; }
 .btn-primary { background: var(--primary); color: #fff; }
 .btn-primary:hover { background: var(--primary-hover); }
 .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-.btn-secondary:hover { background: #f1f5f9; }
+.btn-secondary:hover { background: rgba(255, 255, 255, 0.04); }
 .btn-sm { padding: 6px 10px; font-size: 12px; }
 .btn-danger { background: var(--red-bg); color: var(--red); }
 
@@ -181,7 +181,7 @@ th {
   font-size: 12px;
   text-transform: uppercase;
   border-bottom: 1px solid var(--border);
-  background: #f8fafc;
+  background: rgba(255, 255, 255, 0.04);
 }
 
 td {
@@ -231,7 +231,7 @@ input, select {
   border-radius: 8px;
   font-size: 14px;
   font-family: inherit;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.055);
 }
 
 .item-row {

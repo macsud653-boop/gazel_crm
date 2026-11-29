@@ -278,6 +278,7 @@
   ('app.main', 'C:\\gazel_crm\\app\\main.py', 'PYMODULE'),
   ('app.models', 'C:\\gazel_crm\\app\\models.py', 'PYMODULE'),
   ('app.sync_ydisk', 'C:\\gazel_crm\\app\\sync_ydisk.py', 'PYMODULE'),
+  ('app.updater', 'C:\\gazel_crm\\app\\updater.py', 'PYMODULE'),
   ('argparse',
    'C:\\Users\\macsu\\AppData\\Local\\Python\\pythoncore-3.15-64\\Lib\\argparse.py',
    'PYMODULE'),

@@ -1,3 +1,4 @@
+from app.updater import check_for_updates, download_and_run_installer, APP_VERSION
 from pathlib import Path
 from datetime import date, datetime
 from typing import List, Optional
@@ -898,3 +899,16 @@ def master_payslip(
             "today_str": date.today().strftime("%d.%m.%Y"),
         },
     )
+
+
+@app.get("/api/update/check")
+def api_check_update():
+    return check_for_updates()
+
+
+@app.post("/api/update/install")
+async def api_install_update(body: dict):
+    url = body.get("download_url")
+    if not url:
+        return {"ok": False, "error": "Нет ссылки на установщик"}
+    return download_and_run_installer(url)

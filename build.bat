@@ -1,3 +1,4 @@
+set DISABLE_SQLALCHEMY_CEXT_RUNTIME=1
 @echo off
 call venv\Scripts\activate
 taskkill /f /im GazelCRM.exe >nul 2>&1

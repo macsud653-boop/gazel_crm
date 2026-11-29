@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <h1>Заказ-наряды</h1>
+  <button class="btn btn-primary" onclick="document.getElementById('new-order-card').style.display='block'">
+    + Добавить заказ-наряд
+  </button>
+</div>
+
+<div id="new-order-card" class="card" style="display: none;">
+  <h3 style="margin-bottom: 14px;">Новый заказ-наряд</h3>
+  <form method="post" action="/orders/create">
+    <div class="form-grid">
+      <div>
+        <label>Госномер</label>
+        <input type="text" name="car_number" placeholder="А369КМ778" required>
+      </div>
+      <div>
+        <label>Мастер</label>
+        <select name="master_id" id="master-select" onchange="syncMasterPercent()" required>
+          {% for m in masters %}
+          <option value="{{ m.id }}" data-percent="{{ m.default_percent }}">{{ m.name }} ({{ m.default_percent }}%)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Процент мастера (%)</label>
+        <input type="number" step="0.5" min="0" max="100" name="master_percent" id="master-percent-input" value="{{ masters[0].default_percent if masters else 40 }}">
+      </div>
+      <div>
+        <label>Скидка на работы (%)</label>
+        <input type="number" step="1" name="discount_percent" value="0">
+      </div>
+      <div>
+        <label>Статус</label>
+        <select name="status">
+          {% for st in statuses %}
+          <option value="{{ st }}">{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Счет оплаты</label>
+        <select name="payment_account">
+          {% for acc in accounts %}
+          <option value="{{ acc }}">{{ acc }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <label style="margin-bottom: 8px;">Работы и запчасти</label>
+    <div id="items-container">
+      <div class="item-row">
+        <input type="text" name="work_name" placeholder="Наименование работы" required>
+        <input type="text" name="part_name" placeholder="Запчасть (если есть)">
+        <input type="number" step="0.01" name="work_price" placeholder="Работа ₽" value="0">
+        <input type="number" step="0.01" name="part_buy_price" placeholder="Закупка ₽" value="0">
+        <input type="number" step="0.01" name="part_sell_price" placeholder="Продажа ₽" value="0">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="addItemRow()">+</button>
+      </div>
+    </div>
+
+    <div style="margin-top: 14px; display: flex; gap: 10px;">
+      <button type="submit" class="btn btn-primary">Сохранить заказ</button>
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('new-order-card').style.display='none'">Отмена</button>
+    </div>
+  </form>
+</div>
+
+<div class="filters">
+  <a href="/orders" class="filter-pill {% if not current_status %}active{% endif %}">Все</a>
+  {% for st in statuses %}
+  <a href="/orders?status={{ st }}" class="filter-pill {% if current_status == st %}active{% endif %}">{{ st }}</a>
+  {% endfor %}
+</div>
+
+<div class="card" style="padding: 0; overflow: hidden;">
+  <table>
+    <thead>
+      <tr>
+        <th>Госномер</th>
+        <th>Мастер и %</th>
+        <th>Работы и запчасти</th>
+        <th>Статус</th>
+        <th>Сумма</th>
+        <th>ЗП мастера</th>
+        <th>Счет</th>
+        <th>Дата</th>
+        <th>Действие</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for o in orders %}
+      <tr>
+        <td><strong>{{ o.car_number }}</strong></td>
+        <td>
+          <div>{{ o.master.name }}</div>
+          <form method="post" action="/orders/{{ o.id }}/percent" style="display:flex; gap:4px; margin-top:4px; align-items:center;">
+            <input type="number" step="0.5" min="0" max="100" name="master_percent" value="{{ o.master_percent }}" style="width:62px; padding:3px 6px; font-size:12px;">
+            <button type="submit" class="btn btn-secondary btn-sm" style="padding:3px 7px;">%</button>
+          </form>
+        </td>
+        <td>
+          {% for item in o.items %}
+            <div>{{ item.work_name }}{% if item.part_name %} <span class="text-muted">({{ item.part_name }})</span>{% endif %}</div>
+          {% endfor %}
+        </td>
+        <td>
+          {% if o.status == 'Оплачено' %}
+            <span class="badge badge-paid">Оплачено</span>
+          {% elif o.status == 'Ожидает оплаты' %}
+            <span class="badge badge-wait">Ожидает оплаты</span>
+          {% else %}
+            <span class="badge badge-work">В работе</span>
+          {% endif %}
+        </td>
+        <td>
+          <strong>{{ o.client_total|rub }}</strong>
+          {% if o.discount_percent > 0 %}<div class="text-muted">скидка {{ o.discount_percent|int }}%</div>{% endif %}
+        </td>
+        <td>{{ o.master_salary|rub }}</td>
+        <td>{{ o.payment_account }}</td>
+        <td>{{ o.created_date.strftime('%d.%m.%Y') }}</td>
+        <td>
+          <form method="post" action="/orders/{{ o.id }}/status" style="display:flex; gap:4px;">
+            <select name="status" style="width:auto; padding:4px 6px; font-size:12px;">
+              {% for st in statuses %}
+              <option value="{{ st }}" {% if o.status == st %}selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary btn-sm">ОК</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" style="text-align:center; color:var(--muted); padding:28px;">Заказ-нарядов пока нет — нажми «+ Добавить заказ-наряд»</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+function syncMasterPercent() {
+  const select = document.getElementById('master-select');
+  const selected = select.options[select.selectedIndex];
+  const percent = selected.getAttribute('data-percent');
+  if (percent !== null) {
+    document.getElementById('master-percent-input').value = percent;
+  }
+}
+
+function addItemRow() {
+  const container = document.getElementById('items-container');
+  const row = document.createElement('div');
+  row.className = 'item-row';
+  row.innerHTML = `
+    <input type="text" name="work_name" placeholder="Наименование работы">
+    <input type="text" name="part_name" placeholder="Запчасть (если есть)">
+    <input type="number" step="0.01" name="work_price" placeholder="Работа ₽" value="0">
+    <input type="number" step="0.01" name="part_buy_price" placeholder="Закупка ₽" value="0">
+    <input type="number" step="0.01" name="part_sell_price" placeholder="Продажа ₽" value="0">
+    <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">×</button>
+  `;
+  container.appendChild(row);
+}
+</script>
+{% endblock %}

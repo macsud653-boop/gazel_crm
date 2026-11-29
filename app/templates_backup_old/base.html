@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ГАЗельСервисСпб | {{ page_title }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+
+
+
+
+
+
+
+
+
+<style id="acrylic-theme-css">
+:root {
+  --bg-page:
+    radial-gradient(circle at 12% 16%, rgba(62, 124, 184, 0.24), transparent 42%),
+    radial-gradient(circle at 86% 82%, rgba(32, 72, 110, 0.28), transparent 46%),
+    radial-gradient(circle at 55% 6%, rgba(160, 196, 230, 0.10), transparent 34%),
+    linear-gradient(150deg, #0d1218 0%, #090d12 55%, #070a0e 100%);
+  --glass-sidebar: rgba(16, 22, 30, 0.62);
+  --glass-tile: rgba(255, 255, 255, 0.052);
+  --glass-tile-hover: rgba(255, 255, 255, 0.088);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-border-strong: rgba(255, 255, 255, 0.22);
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent: #f59e0b;
+  --accent-soft: rgba(245, 158, 11, 0.18);
+  --ok-bg: rgba(16, 185, 129, 0.16);
+  --ok-text: #6ee7b7;
+  --ok-border: rgba(16, 185, 129, 0.36);
+  --warn-bg: rgba(245, 158, 11, 0.16);
+  --warn-text: #fcd34d;
+  --warn-border: rgba(245, 158, 11, 0.36);
+  --err-bg: rgba(239, 68, 68, 0.18);
+  --err-text: #fca5a5;
+  --err-border: rgba(239, 68, 68, 0.38);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: var(--bg-page) fixed;
+  color: var(--text-main);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: flex;
+  align-items: stretch;
+}
+
+/* Если в base.html есть общая обёртка .layout / .wrapper */
+.layout, .app-layout, .wrapper {
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* ===== Левая акриловая панель ===== */
+aside, .sidebar {
+  width: 244px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 14px;
+  background: var(--glass-sidebar);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border-right: 1px solid var(--glass-border);
+  overflow-y: auto;
+}
+
+.brand, .logo, .sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 4px 8px 18px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+}
+
+aside nav, .sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+aside a, .sidebar a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-weight: 500;
+  border: 1px solid transparent;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+aside a:hover, .sidebar a:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+aside a.active, .sidebar a.active {
+  background: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.user-box {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.role-badge {
+  display: inline-block;
+  width: fit-content;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.role-badge.viewer {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.28);
+}
+
+/* ===== Основная рабочая область ===== */
+main, .main, .content {
+  flex: 1;
+  min-width: 0;
+  padding: 24px 28px 36px;
+}
+
+h1, h2, h3, h4 {
+  margin-top: 0;
+  color: #ffffff;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+h1 { font-size: 24px; margin-bottom: 16px; }
+h2 { font-size: 18px; margin-bottom: 12px; }
+a { color: #7dd3fc; }
+
+.page-header, .topbar, .header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.viewer-banner {
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #bae6fd;
+  font-size: 13px;
+}
+
+/* ===== Стеклянные плитки (KPI, карточки, формы) ===== */
+.stats-grid, .cards-grid, .kpi-grid, .summary-grid, .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.card, .stat-card, .kpi-card, .box, .panel, .modal-content {
+  background: var(--glass-tile);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  color: var(--text-main);
+}
+
+.stat-card, .kpi-card {
+  margin-bottom: 0;
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.stat-card:hover, .kpi-card:hover {
+  background: var(--glass-tile-hover);
+  border-color: var(--glass-border-strong);
+  transform: translateY(-1px);
+}
+
+/* ===== Кнопки и фильтры-пилюли ===== */
+.btn, button, .filter-btn, .tab, a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: var(--text-main) !important;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.btn:hover, button:hover, .filter-btn:hover, a.btn:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: var(--glass-border-strong);
+  color: #ffffff !important;
+}
+
+.btn-primary, .filter-btn.active, .tab.active, a.btn.active {
+  background: rgba(56, 189, 248, 0.20) !important;
+  border-color: rgba(125, 211, 252, 0.45) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.btn-primary:hover {
+  background: rgba(56, 189, 248, 0.30) !important;
+}
+
+.btn-danger {
+  background: var(--err-bg) !important;
+  border-color: var(--err-border) !important;
+  color: var(--err-text) !important;
+}
+
+.btn-sm { padding: 5px 12px; font-size: 12px; }
+
+/* ===== Поля ввода и формы ===== */
+input, select, textarea {
+  background: rgba(9, 13, 18, 0.65) !important;
+  color: var(--text-main) !important;
+  border: 1px solid var(--glass-border) !important;
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: rgba(125, 211, 252, 0.55) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+}
+
+option { background: #0f1620; color: var(--text-main); }
+label { color: var(--text-muted); font-size: 12px; }
+
+/* ===== Плиточные таблицы + растягивание колонок ===== */
+.table-wrap, .table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 8px;
+  background: transparent !important;
+  font-variant-numeric: tabular-nums;
+}
+
+thead th {
+  position: relative;
+  text-align: left;
+  padding: 8px 16px 8px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted) !important;
+  background: transparent !important;
+  border: none !important;
+  white-space: nowrap;
+  user-select: none;
+}
+
+tbody tr, tbody tr[style] {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+tbody td, tbody td[style] {
+  padding: 13px 14px;
+  background: rgba(255, 255, 255, 0.048) !important;
+  background-color: rgba(255, 255, 255, 0.048) !important;
+  color: var(--text-main) !important;
+  border-top: 1px solid var(--glass-border) !important;
+  border-bottom: 1px solid var(--glass-border) !important;
+  border-left: none !important;
+  border-right: none !important;
+  vertical-align: middle;
+}
+
+tbody td:first-child {
+  border-left: 1px solid var(--glass-border) !important;
+  border-top-left-radius: 13px;
+  border-bottom-left-radius: 13px;
+}
+
+tbody td:last-child {
+  border-right: 1px solid var(--glass-border) !important;
+  border-top-right-radius: 13px;
+  border-bottom-right-radius: 13px;
+}
+
+tbody tr:hover td, tbody tr[style]:hover td {
+  background: rgba(255, 255, 255, 0.085) !important;
+  border-top-color: var(--glass-border-strong) !important;
+  border-bottom-color: var(--glass-border-strong) !important;
+}
+
+/* Бейджи статусов */
+.badge, .status-badge, span[class*="status"], span[class*="badge"] {
+  display: inline-block;
+  padding: 4px 12px !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--text-main) !important;
+  border: 1px solid var(--glass-border-strong) !important;
+  white-space: nowrap;
+}
+
+.status-paid, .badge-success, .badge-green {
+  background: var(--ok-bg) !important;
+  color: var(--ok-text) !important;
+  border-color: var(--ok-border) !important;
+}
+
+.status-waiting, .badge-warning, .badge-yellow {
+  background: var(--warn-bg) !important;
+  color: var(--warn-text) !important;
+  border-color: var(--warn-border) !important;
+}
+
+/* Ползунок растягивания колонок */
+.col-resizer {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  width: 7px;
+  height: calc(100% - 8px);
+  border-radius: 4px;
+  cursor: col-resize;
+  z-index: 5;
+  transition: background 0.15s ease;
+}
+
+.col-resizer:hover, .col-resizer.resizing {
+  background: rgba(125, 211, 252, 0.55);
+}
+
+/* Модальные окна */
+.modal, .modal-backdrop {
+  background: rgba(4, 7, 11, 0.72) !important;
+  backdrop-filter: blur(8px);
+}
+
+/* Печать расчётного листа на белой бумаге */
+@media print {
+  body, .card, table, th, td {
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border-color: #cccccc !important;
+  }
+  aside, .sidebar, .btn, button, .col-resizer { display: none !important; }
+  table { border-collapse: collapse; border-spacing: 0; }
+}
+</style>
+</head>
+<body class="{% if request.state.user %}role-{{ request.state.user.role }}{% endif %}">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">Г</div>
+      <div>ГАЗЕЛЬ<br>СЕРВИС СПБ</div>
+    </div>
+    <a href="/finance" class="nav-link {% if active == 'finance' %}active{% endif %}">Финансы (ДДС)</a>
+    <a href="/orders" class="nav-link {% if active == 'orders' %}active{% endif %}">Заказ-наряды</a>
+    <a href="/masters" class="nav-link {% if active == 'masters' %}active{% endif %}">Мастера</a>
+      <a href="/sync" class="{% if active == 'sync' %}active{% endif %}">Яндекс Диск</a>
+  
+  {% if request.state.user %}
+  <div class="user-box">
+    <div>
+      <strong>{{ request.state.user.username }}</strong>
+      <div><span class="role-badge {{ request.state.user.role }}">{% if request.state.user.role == 'admin' %}Администратор{% else %}Только просмотр{% endif %}</span></div>
+    </div>
+    <form method="post" action="/logout" class="logout-form" style="margin:0;">
+      <button type="submit" class="btn btn-secondary btn-sm" style="width:100%;">Выйти</button>
+    </form>
+  </div>
+  {% endif %}
+
+</aside>
+
+  <main class="main">
+    
+  {% if request.state.user and request.state.user.role != 'admin' %}
+  <div class="viewer-banner">Режим наблюдателя: вы можете просматривать данные и печатать расчётки, но редактирование отключено.</div>
+  {% endif %}
+
+  {% block content %}{% endblock %}
+  </main>
+
+
+
+<script id="col-resize-js">
+document.addEventListener("DOMContentLoaded", () => {
+  const pageKey = "crm_col_widths_" + window.location.pathname;
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(pageKey) || "{}"); } catch (e) {}
+
+  document.querySelectorAll("table").forEach((table, tIdx) => {
+    const ths = table.querySelectorAll("thead th");
+    if (!ths.length) return;
+
+    if (!table.parentElement.classList.contains("table-wrap") && !table.parentElement.classList.contains("table-responsive")) {
+      const wrap = document.createElement("div");
+      wrap.className = "table-wrap";
+      table.parentNode.insertBefore(wrap, table);
+      wrap.appendChild(table);
+    }
+
+    ths.forEach((th, cIdx) => {
+      const key = `${tIdx}_${cIdx}`;
+      if (saved[key]) {
+        th.style.width = saved[key] + "px";
+        th.style.minWidth = saved[key] + "px";
+      }
+
+      const resizer = document.createElement("div");
+      resizer.className = "col-resizer";
+      resizer.title = "Потяните, чтобы изменить ширину (двойной клик — сброс)";
+      th.appendChild(resizer);
+
+      let startX = 0;
+      let startW = 0;
+
+      resizer.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        startX = e.pageX;
+        startW = th.offsetWidth;
+        resizer.classList.add("resizing");
+        document.body.style.cursor = "col-resize";
+
+        const onMove = (ev) => {
+          const newW = Math.max(60, startW + (ev.pageX - startX));
+          th.style.width = newW + "px";
+          th.style.minWidth = newW + "px";
+        };
+
+        const onUp = () => {
+          resizer.classList.remove("resizing");
+          document.body.style.cursor = "";
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+          saved[key] = th.offsetWidth;
+          try { localStorage.setItem(pageKey, JSON.stringify(saved)); } catch (e) {}
+        };
+
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      });
+
+      resizer.addEventListener("dblclick", () => {
+        th.style.width = "";
+        th.style.minWidth = "";
+        delete saved[key];
+        try { localStorage.setItem(pageKey, JSON.stringify(saved)); } catch (e) {}
+      });
+    });
+  });
+});
+</script>
+</body>
+</html>
