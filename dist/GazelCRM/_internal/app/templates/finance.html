@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <h1>Финансы (ДДС)</h1>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <button class="btn btn-primary" onclick="toggleCard('add-tx-card')">+ Операция</button>
+    <button class="btn btn-secondary" onclick="toggleCard('transfer-card')">⇄ Перемещение</button>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi total">
+    <div class="kpi-label">Общий остаток (всего)</div>
+    <div class="kpi-value">{{ total_balance|rub }}</div>
+  </div>
+  {% for acc, bal in balances.items() %}
+  <div class="kpi">
+    <div class="kpi-label">{{ acc }}</div>
+    <div class="kpi-value">{{ bal|rub }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<datalist id="cat-list">
+  {% for cat in categories %}
+  <option value="{{ cat }}">
+  {% endfor %}
+</datalist>
+
+<div id="add-tx-card" class="card" style="display:none;">
+  <h3 style="margin-bottom: 12px;">Новая операция</h3>
+  <form method="post" action="/finance/add">
+    <div class="form-grid">
+      <div>
+        <label>Дата</label>
+        <input type="date" name="tx_date" value="{{ today }}" required>
+      </div>
+      <div>
+        <label>Счет</label>
+        <select name="account">
+          {% for acc in accounts %}
+          <option value="{{ acc }}">{{ acc }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Тип</label>
+        <select name="tx_type">
+          <option value="Расход">Расход</option>
+          <option value="Приход">Приход</option>
+        </select>
+      </div>
+      <div>
+        <label>Сумма (₽)</label>
+        <input type="number" step="0.01" name="amount" required placeholder="0.00">
+      </div>
+      <div>
+        <label>Категория</label>
+        <input type="text" name="category" list="cat-list" value="Запчасти" placeholder="Выберите или введите">
+      </div>
+      <div>
+        <label>Госномер (если есть)</label>
+        <input type="text" name="car_number" placeholder="А369КМ778">
+      </div>
+      <div>
+        <label>Описание</label>
+        <input type="text" name="description" placeholder="Комментарий">
+      </div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button type="submit" class="btn btn-primary">Сохранить</button>
+      <button type="button" class="btn btn-secondary" onclick="toggleCard('add-tx-card')">Отмена</button>
+    </div>
+  </form>
+</div>
+
+<div id="transfer-card" class="card" style="display:none;">
+  <h3 style="margin-bottom: 12px;">Перемещение между счетами</h3>
+  <form method="post" action="/finance/transfer">
+    <div class="form-grid">
+      <div>
+        <label>Дата</label>
+        <input type="date" name="tx_date" value="{{ today }}" required>
+      </div>
+      <div>
+        <label>Откуда</label>
+        <select name="from_account">
+          {% for acc in accounts %}
+          <option value="{{ acc }}">{{ acc }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Куда</label>
+        <select name="to_account">
+          {% for acc in accounts %}
+          <option value="{{ acc }}">{{ acc }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Сумма (₽)</label>
+        <input type="number" step="0.01" name="amount" required placeholder="0.00">
+      </div>
+      <div>
+        <label>Комментарий</label>
+        <input type="text" name="comment" placeholder="Например: снятие в кассу">
+      </div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button type="submit" class="btn btn-primary">Перевести</button>
+      <button type="button" class="btn btn-secondary" onclick="toggleCard('transfer-card')">Отмена</button>
+    </div>
+  </form>
+</div>
+
+<div id="edit-tx-card" class="card" style="display:none; border-left: 4px solid var(--primary);">
+  <h3 style="margin-bottom: 12px;">Редактировать операцию</h3>
+  <form id="edit-tx-form" method="post">
+    <div class="form-grid">
+      <div>
+        <label>Дата</label>
+        <input type="date" name="tx_date" id="edit-date" required>
+      </div>
+      <div>
+        <label>Счет</label>
+        <select name="account" id="edit-account">
+          {% for acc in accounts %}
+          <option value="{{ acc }}">{{ acc }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Тип</label>
+        <select name="tx_type" id="edit-type">
+          <option value="Расход">Расход</option>
+          <option value="Приход">Приход</option>
+        </select>
+      </div>
+      <div>
+        <label>Сумма (₽)</label>
+        <input type="number" step="0.01" name="amount" id="edit-amount" required>
+      </div>
+      <div>
+        <label>Категория</label>
+        <input type="text" name="category" id="edit-category" list="cat-list">
+      </div>
+      <div>
+        <label>Госномер</label>
+        <input type="text" name="car_number" id="edit-car">
+      </div>
+      <div>
+        <label>Описание</label>
+        <input type="text" name="description" id="edit-desc">
+      </div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button type="submit" class="btn btn-primary">Обновить</button>
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('edit-tx-card').style.display='none'">Отмена</button>
+    </div>
+  </form>
+</div>
+
+<div class="card" style="padding: 14px 18px;">
+  <form method="get" action="/finance" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+    <div style="min-width:110px;">
+      <label>Год</label>
+      <select name="year" onchange="this.form.submit()">
+        <option value="all" {% if selected_year == 'all' %}selected{% endif %}>Все годы</option>
+        {% for y in years %}
+        <option value="{{ y }}" {% if selected_year == y|string %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="min-width:140px;">
+      <label>Месяц</label>
+      <select name="month" onchange="this.form.submit()">
+        <option value="all" {% if selected_month == 'all' %}selected{% endif %}>Весь год</option>
+        {% for m_num, m_name in months %}
+        <option value="{{ m_num }}" {% if selected_month == m_num|string %}selected{% endif %}>{{ m_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="min-width:150px;">
+      <label>Счет</label>
+      <select name="account" onchange="this.form.submit()">
+        <option value="">Все счета</option>
+        {% for acc in accounts %}
+        <option value="{{ acc }}" {% if selected_account == acc %}selected{% endif %}>{{ acc }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="min-width:120px;">
+      <label>Тип</label>
+      <select name="tx_type" onchange="this.form.submit()">
+        <option value="">Все типы</option>
+        <option value="Приход" {% if selected_type == 'Приход' %}selected{% endif %}>Приход</option>
+        <option value="Расход" {% if selected_type == 'Расход' %}selected{% endif %}>Расход</option>
+      </select>
+    </div>
+    <div style="flex:1; min-width:180px;">
+      <label>Поиск (госномер, описание)</label>
+      <input type="text" name="q" value="{{ search_q }}" placeholder="Поиск...">
+    </div>
+    <button type="submit" class="btn btn-primary">Найти</button>
+    <a href="/finance?year=all&month=all" class="btn btn-secondary">Всё время</a>
+  </form>
+
+  <div style="display:flex; gap:24px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid var(--border); font-size:14px;">
+    <div>Приход за период: <span class="text-green">+{{ period_income|rub }}</span></div>
+    <div>Расход за период: <span class="text-red">-{{ period_expense|rub }}</span></div>
+    <div>Разница: <strong class="{% if period_net >= 0 %}text-green{% else %}text-red{% endif %}">{% if period_net >= 0 %}+{% endif %}{{ period_net|rub }}</strong></div>
+    <div class="text-muted" style="margin-left:auto;">Операций: {{ transactions|length }}</div>
+  </div>
+</div>
+
+<div class="card" style="padding: 0; overflow: hidden;">
+  <table>
+    <thead>
+      <tr>
+        <th>Дата</th>
+        <th>Счет</th>
+        <th>Сумма</th>
+        <th>Категория</th>
+        <th>Госномер</th>
+        <th>Описание</th>
+        <th style="width:120px;">Действия</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for tx in transactions %}
+      <tr>
+        <td>{{ tx.tx_date.strftime('%d.%m.%Y') }}</td>
+        <td>{{ tx.account }}</td>
+        <td class="{% if tx.tx_type == 'Приход' %}text-green{% else %}text-red{% endif %}" style="white-space:nowrap;">
+          {% if tx.tx_type == 'Приход' %}+{% else %}-{% endif %}{{ tx.amount|rub }}
+        </td>
+        <td>{{ tx.category }}</td>
+        <td><strong>{{ tx.car_number }}</strong></td>
+        <td>
+          {{ tx.description }}
+          {% if tx.order_id %}
+            <span class="badge badge-work" style="margin-left:4px;">Заказ #{{ tx.order_id }}</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if tx.order_id %}
+            <span class="text-muted">Авто из заказа</span>
+          {% else %}
+            <div style="display:flex; gap:4px;">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                onclick="openEditTx(this)"
+                data-id="{{ tx.id }}"
+                data-date="{{ tx.tx_date.isoformat() }}"
+                data-account="{{ tx.account }}"
+                data-type="{{ tx.tx_type }}"
+                data-amount="{{ tx.amount }}"
+                data-category="{{ tx.category }}"
+                data-car="{{ tx.car_number }}"
+                data-desc="{{ tx.description }}"
+              >Ред.</button>
+              <form method="post" action="/finance/{{ tx.id }}/delete" onsubmit="return confirm('Удалить операцию?');">
+                <button type="submit" class="btn btn-danger btn-sm">×</button>
+              </form>
+            </div>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" style="text-align:center; color:var(--muted); padding:28px;">За выбранный период операций нет</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+function toggleCard(id) {
+  const el = document.getElementById(id);
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function openEditTx(btn) {
+  document.getElementById('edit-tx-form').action = '/finance/' + btn.dataset.id + '/edit';
+  document.getElementById('edit-date').value = btn.dataset.date;
+  document.getElementById('edit-account').value = btn.dataset.account;
+  document.getElementById('edit-type').value = btn.dataset.type;
+  document.getElementById('edit-amount').value = btn.dataset.amount;
+  document.getElementById('edit-category').value = btn.dataset.category;
+  document.getElementById('edit-car').value = btn.dataset.car;
+  document.getElementById('edit-desc').value = btn.dataset.desc;
+  document.getElementById('edit-tx-card').style.display = 'block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+</script>
+{% endblock %}

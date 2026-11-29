@@ -1,3 +1,4 @@
+from pathlib import Path
 from datetime import date, datetime
 from typing import List, Optional
 from urllib.parse import urlencode
@@ -9,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.database import Base, engine, SessionLocal, get_db
-from app import models
+from app import models, auth, sync_ydisk
 
 Base.metadata.create_all(bind=engine)
 
@@ -33,8 +34,13 @@ def migrate_db():
 migrate_db()
 
 app = FastAPI(title="ГазельСервисСпб CRM")
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
-templates = Jinja2Templates(directory="app/templates")
+import sys as _sys
+from pathlib import Path
+_base_dir = Path(getattr(_sys, "_MEIPASS", "."))
+app.mount("/static", StaticFiles(directory=str(_base_dir / "app" / "static"), check_dir=False), name="static")
+import sys as _sys
+_base_dir = Path(getattr(_sys, "_MEIPASS", "."))
+templates = Jinja2Templates(directory=str(_base_dir / "app" / "templates"))
 
 
 def format_rub(value: float) -> str:
@@ -184,6 +190,198 @@ def compute_master_stats(master: models.Master, selected_year: str, selected_mon
     }
 
 
+
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    path = request.url.path
+    public_paths = ("/login", "/register", "/static", "/sync")
+    request.state.user = None
+
+    token = request.cookies.get("session_token")
+    user_id = auth.verify_session_token(token)
+    if user_id:
+        db = SessionLocal()
+        try:
+            request.state.user = db.query(models.User).filter(models.User.id == user_id).first()
+        finally:
+            db.close()
+
+    if not any(path.startswith(p) for p in public_paths):
+        if not request.state.user:
+            return RedirectResponse(url="/login", status_code=303)
+        if request.method == "POST" and path != "/logout" and request.state.user.role != "admin":
+            return HTMLResponse(
+                "<h3>Доступ запрещён: у вашей учётной записи режим только для просмотра.</h3><a href='/'>Вернуться в CRM</a>",
+                status_code=403,
+            )
+
+    return await call_next(request)
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, db: Session = Depends(get_db)):
+    if db.query(models.User).count() == 0:
+        return RedirectResponse(url="/register", status_code=303)
+    return templates.TemplateResponse(
+        request=request,
+        name="auth.html",
+        context={
+            "mode": "login",
+            "title": "Вход в систему",
+            "subtitle": "Введите логин и пароль для работы с CRM",
+            "action": "/login",
+            "button_text": "Войти",
+            "error": "",
+            "hint": "",
+        },
+    )
+
+
+@app.post("/login", response_class=HTMLResponse)
+def login_submit(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    user = db.query(models.User).filter(models.User.username == username.strip().lower()).first()
+    if not user or not auth.verify_password(password, user.password_hash):
+        return templates.TemplateResponse(
+            request=request,
+            name="auth.html",
+            context={
+                "mode": "login",
+                "title": "Вход в систему",
+                "subtitle": "Введите логин и пароль для работы с CRM",
+                "action": "/login",
+                "button_text": "Войти",
+                "error": "Неверный логин или пароль",
+                "hint": "",
+            },
+        )
+    resp = RedirectResponse(url="/orders", status_code=303)
+    resp.set_cookie("session_token", auth.create_session_token(user.id), httponly=True, max_age=60 * 60 * 24 * 30)
+    return resp
+
+
+@app.get("/register", response_class=HTMLResponse)
+def register_page(request: Request, db: Session = Depends(get_db)):
+    is_first = db.query(models.User).count() == 0
+    hint = "Первый аккаунт автоматически получит права Администратора." if is_first else "Новые аккаунты создаются с правами Наблюдателя (только просмотр)."
+    return templates.TemplateResponse(
+        request=request,
+        name="auth.html",
+        context={
+            "mode": "register",
+            "title": "Регистрация",
+            "subtitle": "Создание учётной записи",
+            "action": "/register",
+            "button_text": "Создать аккаунт",
+            "error": "",
+            "hint": hint,
+        },
+    )
+
+
+@app.post("/register", response_class=HTMLResponse)
+def register_submit(
+    request: Request,
+    username: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    clean_user = username.strip().lower()
+    if len(clean_user) < 3 or len(password) < 4:
+        return templates.TemplateResponse(
+            request=request,
+            name="auth.html",
+            context={
+                "mode": "register",
+                "title": "Регистрация",
+                "subtitle": "Создание учётной записи",
+                "action": "/register",
+                "button_text": "Создать аккаунт",
+                "error": "Логин от 3 символов, пароль от 4 символов",
+                "hint": "",
+            },
+        )
+    if db.query(models.User).filter(models.User.username == clean_user).first():
+        return templates.TemplateResponse(
+            request=request,
+            name="auth.html",
+            context={
+                "mode": "register",
+                "title": "Регистрация",
+                "subtitle": "Создание учётной записи",
+                "action": "/register",
+                "button_text": "Создать аккаунт",
+                "error": "Такой логин уже занят",
+                "hint": "",
+            },
+        )
+    role = "admin" if db.query(models.User).count() == 0 else "viewer"
+    user = models.User(username=clean_user, password_hash=auth.hash_password(password), role=role)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    resp = RedirectResponse(url="/orders", status_code=303)
+    resp.set_cookie("session_token", auth.create_session_token(user.id), httponly=True, max_age=60 * 60 * 24 * 30)
+    return resp
+
+
+
+@app.get("/sync", response_class=HTMLResponse)
+def sync_page(request: Request, msg: str = "", err: str = ""):
+    cfg = sync_ydisk.load_config()
+    user = getattr(request.state, "user", None)
+    return templates.TemplateResponse(
+        request=request,
+        name="sync.html",
+        context={
+            "active": "sync",
+            "token": cfg.get("token", ""),
+            "last_sync": cfg.get("last_sync", ""),
+            "is_admin": bool(user and user.role == "admin"),
+            "msg": msg,
+            "err": err,
+        },
+    )
+
+
+@app.post("/sync/config")
+def sync_save_config(token: str = Form(...)):
+    sync_ydisk.save_config(token)
+    qs = urlencode({"msg": "Токен Яндекс Диска сохранён."})
+    return RedirectResponse(url=f"/sync?{qs}", status_code=303)
+
+
+@app.post("/sync/push")
+def sync_push(request: Request):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        qs = urlencode({"err": "Выгружать базу в облако может только Администратор."})
+        return RedirectResponse(url=f"/sync?{qs}", status_code=303)
+    try:
+        msg = sync_ydisk.push_to_ydisk()
+        return RedirectResponse(url=f"/sync?{urlencode({'msg': msg})}", status_code=303)
+    except Exception as e:
+        return RedirectResponse(url=f"/sync?{urlencode({'err': str(e)})}", status_code=303)
+
+
+@app.post("/sync/pull")
+def sync_pull():
+    try:
+        msg = sync_ydisk.pull_from_ydisk()
+        return RedirectResponse(url=f"/sync?{urlencode({'msg': msg})}", status_code=303)
+    except Exception as e:
+        return RedirectResponse(url=f"/sync?{urlencode({'err': str(e)})}", status_code=303)
+
+@app.post("/logout")
+def logout():
+    resp = RedirectResponse(url="/login", status_code=303)
+    resp.delete_cookie("session_token")
+    return resp
+
 @app.get("/")
 def root():
     return RedirectResponse(url="/orders", status_code=303)
@@ -296,7 +494,7 @@ def finance_page(
         if tx.account in balances:
             balances[tx.account] += tx.amount if tx.tx_type == "Приход" else -tx.amount
     balances = {k: round(v, 2) for k, v in balances.items()}
-    total_balance = round(sum(v for k, v in balances.items() if k != "Внешние средства"), 2)
+    total_balance = round(sum(v for k, v in balances.items() if k not in models.FOUNDER_ACCOUNTS), 2)
 
     selected_year = str(date.today().year) if year is None else year
     selected_month = str(date.today().month) if month is None else month

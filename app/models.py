@@ -4,7 +4,8 @@ from sqlalchemy.orm import relationship
 from app.database import Base
 
 ORDER_STATUSES = ["В работе", "Ожидает оплаты", "Оплачено"]
-ACCOUNTS = ["Наличные", "Расчетный счет", "Перевод", "Терминал", "Внешние средства"]
+FOUNDER_ACCOUNTS = ["Личные: А. Дубина", "Личные: А. Зайцев"]
+ACCOUNTS = ["Наличные", "Расчетный счет", "Перевод", "Терминал"] + FOUNDER_ACCOUNTS
 
 
 class Master(Base):
@@ -107,3 +108,11 @@ class MasterOperation(Base):
     transaction_id = Column(Integer, ForeignKey("transactions.id"), nullable=True)
 
     master = relationship("Master", back_populates="operations")
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String, unique=True, nullable=False, index=True)
+    password_hash = Column(String, nullable=False)
+    role = Column(String, default="viewer")  # admin / viewer

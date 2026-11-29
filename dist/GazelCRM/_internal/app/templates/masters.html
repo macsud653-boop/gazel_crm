@@ -1,0 +1,402 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <div>
+    <h1>Мастера и зарплата</h1>
+    <div class="text-muted" style="font-size:13px; margin-top:2px;">Период: {{ period_label }}</div>
+  </div>
+  <button class="btn btn-primary" onclick="toggleEl('add-master-card')">+ Добавить мастера</button>
+</div>
+
+<div id="add-master-card" class="card" style="display:none;">
+  <h3 style="margin-bottom:12px;">Новый мастер</h3>
+  <form method="post" action="/masters/add">
+    <div class="form-grid">
+      <div>
+        <label>Имя / ФИО</label>
+        <input type="text" name="name" required placeholder="Например: Дмитрий">
+      </div>
+      <div>
+        <label>Ставка по умолчанию (%)</label>
+        <input type="number" step="0.5" name="default_percent" value="40" required>
+      </div>
+      <div>
+        <label>Телефон</label>
+        <input type="text" name="phone" placeholder="+7 (999) 000-00-00">
+      </div>
+      <div>
+        <label>Дата выхода на работу</label>
+        <input type="date" name="hire_date" value="{{ today }}">
+      </div>
+      <div>
+        <label>Реквизиты для перевода (карта / банк)</label>
+        <input type="text" name="bank_details" placeholder="Сбер / Т-Банк по номеру телефона">
+      </div>
+      <div>
+        <label>Заметки</label>
+        <input type="text" name="notes" placeholder="Специализация, график...">
+      </div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button type="submit" class="btn btn-primary">Сохранить</button>
+      <button type="button" class="btn btn-secondary" onclick="toggleEl('add-master-card')">Отмена</button>
+    </div>
+  </form>
+</div>
+
+<div class="card" style="padding:14px 18px;">
+  <form method="get" action="/masters" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+    <div style="min-width:105px;">
+      <label>Год</label>
+      <select name="year" onchange="clearDatesAndSubmit(this.form)">
+        <option value="all" {% if selected_year == 'all' %}selected{% endif %}>Все годы</option>
+        {% for y in years %}
+        <option value="{{ y }}" {% if selected_year == y|string %}selected{% endif %}>{{ y }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="min-width:130px;">
+      <label>Месяц</label>
+      <select name="month" onchange="clearDatesAndSubmit(this.form)">
+        <option value="all" {% if selected_month == 'all' %}selected{% endif %}>Весь год</option>
+        {% for m_num, m_name in months %}
+        <option value="{{ m_num }}" {% if selected_month == m_num|string %}selected{% endif %}>{{ m_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label>С даты</label>
+      <input type="date" name="date_from" value="{{ date_from }}">
+    </div>
+    <div>
+      <label>По дату</label>
+      <input type="date" name="date_to" value="{{ date_to }}">
+    </div>
+    <label style="display:flex; align-items:center; gap:6px; margin-bottom:8px; cursor:pointer; font-size:13px;">
+      <input type="checkbox" name="show_archived" value="1" {% if show_archived %}checked{% endif %} onchange="this.form.submit()" style="width:auto;">
+      Показать архив
+    </label>
+    <button type="submit" class="btn btn-primary">Применить</button>
+    <a href="/masters?year=all&month=all" class="btn btn-secondary">Всё время</a>
+  </form>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi">
+    <div class="kpi-label">Выручка по работам</div>
+    <div class="kpi-value">{{ summary.work_revenue|rub }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Начислено мастерам</div>
+    <div class="kpi-value">{{ summary.accrued_total|rub }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">Выплачено за период</div>
+    <div class="kpi-value text-green">{{ summary.paid_out|rub }}</div>
+  </div>
+  <div class="kpi total">
+    <div class="kpi-label">Остаток к выплате</div>
+    <div class="kpi-value">{{ summary.remaining|rub }}</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label">В ожидании (в работе)</div>
+    <div class="kpi-value text-muted">{{ summary.pending_salary|rub }}</div>
+  </div>
+</div>
+
+{% for s in master_stats %}
+{% set m = s.master %}
+<div class="card" style="{% if not m.is_active %}opacity:0.72; border-style:dashed;{% endif %}">
+  <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+    <div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h2 style="margin:0; font-size:19px;">{{ m.name }}</h2>
+        <span class="badge badge-work">Ставка {{ m.default_percent }}%</span>
+        {% if not m.is_active %}<span class="badge" style="background:#e5e7eb; color:#374151;">В архиве</span>{% endif %}
+      </div>
+      <div class="text-muted" style="font-size:13px; margin-top:4px; display:flex; gap:14px; flex-wrap:wrap;">
+        {% if m.phone %}<span>Тел: {{ m.phone }}</span>{% endif %}
+        {% if m.bank_details %}<span>Перевод: {{ m.bank_details }}</span>{% endif %}
+        {% if m.hire_date %}<span>В сервисе с {{ m.hire_date.strftime('%d.%m.%Y') }}</span>{% endif %}
+        {% if m.notes %}<span>Заметка: {{ m.notes }}</span>{% endif %}
+      </div>
+    </div>
+
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-primary btn-sm" onclick="toggleEl('payout-{{ m.id }}')">Выплатить ЗП</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('adjust-{{ m.id }}')">± Премия / Штраф</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('percent-{{ m.id }}')">Задать %</button>
+      <a href="/masters/{{ m.id }}/payslip?{{ period_qs }}" target="_blank" class="btn btn-secondary btn-sm">Расчётка (А4)</a>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('edit-{{ m.id }}')">Карточка</button>
+      <form method="post" action="/masters/{{ m.id }}/archive" onsubmit="return confirm('{% if m.is_active %}Переместить мастера в архив?{% else %}Восстановить мастера из архива?{% endif %}');">
+        <button type="submit" class="btn btn-secondary btn-sm">{% if m.is_active %}В архив{% else %}Вернуть{% endif %}</button>
+      </form>
+    </div>
+  </div>
+
+  <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; padding:12px; background:#f8fafc; border-radius:8px; border:1px solid var(--border); margin-bottom:12px;">
+    <div>
+      <div class="text-muted" style="font-size:12px;">Начислено (заказы + корр.)</div>
+      <div style="font-size:16px; font-weight:600;">{{ s.accrued_total|rub }}</div>
+      {% if s.bonuses > 0 or s.penalties > 0 %}
+      <div style="font-size:11px;" class="text-muted">Заказы: {{ s.orders_salary|rub }} {% if s.bonuses > 0 %}<span class="text-green">+{{ s.bonuses|rub }}</span>{% endif %} {% if s.penalties > 0 %}<span class="text-red">-{{ s.penalties|rub }}</span>{% endif %}</div>
+      {% endif %}
+    </div>
+    <div>
+      <div class="text-muted" style="font-size:12px;">Выплачено</div>
+      <div style="font-size:16px; font-weight:600;" class="text-green">{{ s.paid_out|rub }}</div>
+    </div>
+    <div>
+      <div class="text-muted" style="font-size:12px;">Остаток к выплате</div>
+      <div style="font-size:16px; font-weight:700;" class="{% if s.remaining > 0 %}text-red{% else %}text-green{% endif %}">{{ s.remaining|rub }}</div>
+    </div>
+    <div>
+      <div class="text-muted" style="font-size:12px;">В ожидании ({{ s.pending_count }} зак.)</div>
+      <div style="font-size:16px; font-weight:600;" class="text-muted">{{ s.pending_salary|rub }}</div>
+    </div>
+    <div>
+      <div class="text-muted" style="font-size:12px;">Выработка / Ср. чек</div>
+      <div style="font-size:15px; font-weight:600;">{{ s.work_revenue|rub }}</div>
+      <div style="font-size:11px;" class="text-muted">Закрыто: {{ s.paid_count }} • Ср. чек: {{ s.avg_check|rub }}</div>
+    </div>
+  </div>
+
+  <!-- Форма массовой установки процента -->
+  <div id="percent-{{ m.id }}" style="display:none; padding:14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; margin-bottom:12px;">
+    <strong style="display:block; margin-bottom:10px;">Единый процент за работу для {{ m.name }}</strong>
+    <form method="post" action="/masters/{{ m.id }}/apply-percent" onsubmit="return confirm('Пересчитать процент мастера в выбранных заказах?');">
+      <input type="hidden" name="year" value="{{ selected_year }}">
+      <input type="hidden" name="month" value="{{ selected_month }}">
+      <input type="hidden" name="date_from" value="{{ date_from }}">
+      <input type="hidden" name="date_to" value="{{ date_to }}">
+      <div class="form-grid">
+        <div>
+          <label>Новый процент (%)</label>
+          <input type="number" step="0.5" min="0" max="100" name="percent" value="{{ m.default_percent }}" required>
+        </div>
+        <div>
+          <label>К каким заказам применить</label>
+          <select name="scope">
+            <option value="period">Только за выбранный период ({{ period_label }})</option>
+            <option value="all">Ко всем заказам мастера за всё время</option>
+            <option value="default_only">Только для новых заказов (старые не трогать)</option>
+          </select>
+        </div>
+        <div style="display:flex; align-items:end; padding-bottom:8px;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+            <input type="checkbox" name="update_default" value="1" checked style="width:auto;">
+            Обновить ставку по умолчанию
+          </label>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="submit" class="btn btn-primary btn-sm">Применить</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('percent-{{ m.id }}')">Отмена</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Форма выплаты ЗП -->
+  <div id="payout-{{ m.id }}" style="display:none; padding:14px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; margin-bottom:12px;">
+    <strong style="display:block; margin-bottom:10px;">Выплата мастеру {{ m.name }} (автоматически запишется в ДДС)</strong>
+    <form method="post" action="/masters/{{ m.id }}/payout">
+      <div class="form-grid">
+        <div>
+          <label>Дата</label>
+          <input type="date" name="op_date" value="{{ today }}" required>
+        </div>
+        <div>
+          <label>Тип выплаты</label>
+          <select name="op_type">
+            <option value="Выплата ЗП">Выплата ЗП</option>
+            <option value="Аванс">Аванс</option>
+          </select>
+        </div>
+        <div>
+          <label>Сумма (₽)</label>
+          <input type="number" step="0.01" name="amount" value="{{ s.remaining if s.remaining > 0 else '' }}" required placeholder="0.00">
+        </div>
+        <div>
+          <label>Счет списания в ДДС</label>
+          <select name="account">
+            {% for acc in accounts %}
+            <option value="{{ acc }}">{{ acc }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Комментарий</label>
+          <input type="text" name="comment" placeholder="Например: расчёт за 1-ю половину">
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="submit" class="btn btn-primary btn-sm">Провести выплату</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('payout-{{ m.id }}')">Отмена</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Форма премии / удержания -->
+  <div id="adjust-{{ m.id }}" style="display:none; padding:14px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; margin-bottom:12px;">
+    <strong style="display:block; margin-bottom:10px;">Премия или удержание для {{ m.name }}</strong>
+    <form method="post" action="/masters/{{ m.id }}/adjust">
+      <div class="form-grid">
+        <div>
+          <label>Дата</label>
+          <input type="date" name="op_date" value="{{ today }}" required>
+        </div>
+        <div>
+          <label>Тип</label>
+          <select name="op_type">
+            <option value="Премия">Премия (+)</option>
+            <option value="Удержание">Удержание / Штраф (-)</option>
+          </select>
+        </div>
+        <div>
+          <label>Сумма (₽)</label>
+          <input type="number" step="0.01" name="amount" required placeholder="0.00">
+        </div>
+        <div>
+          <label>Причина / Комментарий</label>
+          <input type="text" name="comment" required placeholder="Например: выход в выходной / инструмент">
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="submit" class="btn btn-primary btn-sm">Сохранить</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('adjust-{{ m.id }}')">Отмена</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Форма редактирования карточки -->
+  <div id="edit-{{ m.id }}" style="display:none; padding:14px; background:#f8fafc; border:1px solid var(--border); border-radius:8px; margin-bottom:12px;">
+    <strong style="display:block; margin-bottom:10px;">Карточка сотрудника</strong>
+    <form method="post" action="/masters/{{ m.id }}/update">
+      <div class="form-grid">
+        <div>
+          <label>Имя / ФИО</label>
+          <input type="text" name="name" value="{{ m.name }}" required>
+        </div>
+        <div>
+          <label>Ставка по умолчанию (%)</label>
+          <input type="number" step="0.5" name="default_percent" value="{{ m.default_percent }}" required>
+        </div>
+        <div>
+          <label>Телефон</label>
+          <input type="text" name="phone" value="{{ m.phone or '' }}">
+        </div>
+        <div>
+          <label>Дата выхода</label>
+          <input type="date" name="hire_date" value="{{ m.hire_date.isoformat() if m.hire_date else '' }}">
+        </div>
+        <div>
+          <label>Реквизиты для перевода</label>
+          <input type="text" name="bank_details" value="{{ m.bank_details or '' }}">
+        </div>
+        <div>
+          <label>Заметки</label>
+          <input type="text" name="notes" value="{{ m.notes or '' }}">
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="submit" class="btn btn-primary btn-sm">Обновить карточку</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('edit-{{ m.id }}')">Отмена</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Кнопки раскрытия детализации -->
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('orders-{{ m.id }}')">
+      Заказ-наряды за период ({{ s.total_orders }}) ▾
+    </button>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEl('ops-{{ m.id }}')">
+      История выплат и корректировок ({{ s.operations|length }}) ▾
+    </button>
+  </div>
+
+  <!-- Детализация заказов -->
+  <div id="orders-{{ m.id }}" style="display:none; margin-top:12px;">
+    <table>
+      <thead>
+        <tr>
+          <th>Дата</th>
+          <th>Заказ</th>
+          <th>Госномер</th>
+          <th>Статус</th>
+          <th>Сумма работ</th>
+          <th>%</th>
+          <th>Доля мастера</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in s.paid_orders + s.pending_orders %}
+        <tr>
+          <td>{{ (o.paid_date or o.created_date).strftime('%d.%m.%Y') }}</td>
+          <td>#{{ o.id }}</td>
+          <td><strong>{{ o.car_number }}</strong></td>
+          <td>
+            <span class="badge {% if o.status == 'Оплачено' %}badge-paid{% else %}badge-work{% endif %}">{{ o.status }}</span>
+          </td>
+          <td>{{ o.work_total|rub }}</td>
+          <td>{{ o.master_percent }}%</td>
+          <td><strong>{{ o.master_salary|rub }}</strong></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-muted" style="text-align:center; padding:16px;">Заказов за выбранный период нет</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- История выплат и корректировок -->
+  <div id="ops-{{ m.id }}" style="display:none; margin-top:12px;">
+    <table>
+      <thead>
+        <tr>
+          <th>Дата</th>
+          <th>Тип</th>
+          <th>Сумма</th>
+          <th>Счет ДДС</th>
+          <th>Комментарий</th>
+          <th style="width:60px;"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for op in s.operations %}
+        <tr>
+          <td>{{ op.op_date.strftime('%d.%m.%Y') }}</td>
+          <td><strong>{{ op.op_type }}</strong></td>
+          <td class="{% if op.op_type == 'Премия' %}text-green{% elif op.op_type == 'Удержание' %}text-red{% endif %}">
+            {{ op.amount|rub }}
+          </td>
+          <td>{{ op.account or '—' }}</td>
+          <td>{{ op.comment or '—' }}</td>
+          <td>
+            <form method="post" action="/masters/operations/{{ op.id }}/delete" onsubmit="return confirm('Удалить запись? Если это выплата, она также удалится из ДДС.');">
+              <button type="submit" class="btn btn-danger btn-sm">×</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-muted" style="text-align:center; padding:16px;">Выплат и корректировок за выбранный период нет</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endfor %}
+
+<script>
+function toggleEl(id) {
+  const el = document.getElementById(id);
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function clearDatesAndSubmit(form) {
+  form.querySelector('input[name="date_from"]').value = '';
+  form.querySelector('input[name="date_to"]').value = '';
+  form.submit();
+}
+</script>
+{% endblock %}

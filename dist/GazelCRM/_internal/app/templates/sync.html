@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <div>
+    <h1>Синхронизация (Яндекс Диск)</h1>
+    <div style="color:#6b7280; font-size:13px;">Офлайн-работа с обменом базой через облако</div>
+  </div>
+</div>
+
+{% if msg %}
+<div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; padding:12px 14px; border-radius:8px; margin-bottom:16px;">
+  {{ msg }}
+</div>
+{% endif %}
+
+{% if err %}
+<div style="background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; padding:12px 14px; border-radius:8px; margin-bottom:16px;">
+  {{ err }}
+</div>
+{% endif %}
+
+<div class="card" style="max-width:680px;">
+  <h3 style="margin-top:0;">Действия с базой данных</h3>
+  {% if last_sync %}
+    <div style="font-size:13px; color:#6b7280; margin-bottom:14px;">Последняя операция: <strong>{{ last_sync }}</strong></div>
+  {% endif %}
+
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    {% if is_admin %}
+    <form method="post" action="/sync/push" class="sync-form" style="margin:0;">
+      <button type="submit" class="btn btn-primary">⬆ Выгрузить в облако</button>
+    </form>
+    {% endif %}
+
+    <form method="post" action="/sync/pull" class="sync-form" style="margin:0;" onsubmit="return confirm('Заменить локальную базу свежей версией с Яндекс Диска?');">
+      <button type="submit" class="btn btn-secondary">⬇ Обновить данные из облака</button>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="max-width:680px;">
+  <h3 style="margin-top:0;">Настройка OAuth-токена</h3>
+  <p style="font-size:13px; color:#6b7280; margin-top:0;">
+    Токен хранится локально в файле <code>sync_config.json</code>. Папка на диске: <code>/GazelCRM/gazel.db</code>.
+  </p>
+  <form method="post" action="/sync/config" class="sync-form">
+    <label>OAuth-токен Яндекс Диска</label>
+    <input type="password" name="token" value="{{ token }}" placeholder="y0_AgAAAA..." required style="margin-bottom:12px;">
+    <button type="submit" class="btn btn-secondary btn-sm">Сохранить токен</button>
+  </form>
+</div>
+{% endblock %}

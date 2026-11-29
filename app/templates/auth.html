@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ title }} — ГазельСервисСпб CRM</title>
+  <style>
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      font-family: "Segoe UI", system-ui, sans-serif; background: #f3f4f6; color: #111827; padding: 16px;
+    }
+    .auth-card {
+      width: 100%; max-width: 380px; background: #fff; padding: 32px; border-radius: 12px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08); border: 1px solid #e5e7eb;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 8px; background: #ea580c; color: #fff;
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px;
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    .sub { color: #6b7280; font-size: 13px; margin-bottom: 20px; }
+    label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 5px; }
+    input {
+      width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px;
+      font-size: 15px; box-sizing: border-box; margin-bottom: 14px;
+    }
+    input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+    .btn {
+      width: 100%; padding: 11px; border: none; border-radius: 8px; background: #2563eb;
+      color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { background: #1d4ed8; }
+    .error {
+      background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;
+      padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px;
+    }
+    .hint {
+      background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe;
+      padding: 10px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 14px;
+    }
+    .foot { text-align: center; margin-top: 16px; font-size: 13px; color: #6b7280; }
+    .foot a { color: #2563eb; text-decoration: none; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="auth-card">
+    <div class="brand">
+      <div class="brand-icon">Г</div>
+      <div>
+        <div style="font-weight:700; font-size:15px;">ГАЗЕЛЬ СЕРВИС СПБ</div>
+        <div style="font-size:12px; color:#6b7280;">CRM система</div>
+      </div>
+    </div>
+    <h1>{{ title }}</h1>
+    <div class="sub">{{ subtitle }}</div>
+
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    {% if hint %}<div class="hint">{{ hint }}</div>{% endif %}
+
+    <form method="post" action="{{ action }}">
+      <label>Логин</label>
+      <input type="text" name="username" required autofocus placeholder="Например: maxim">
+      <label>Пароль</label>
+      <input type="password" name="password" required placeholder="••••••••">
+      <button type="submit" class="btn">{{ button_text }}</button>
+    </form>
+
+    <div class="foot">
+      {% if mode == 'login' %}
+        Нет аккаунта? <a href="/register">Зарегистрироваться</a>
+      {% else %}
+        Уже есть аккаунт? <a href="/login">Войти</a>
+      {% endif %}
+    <div style="margin-top:10px;"><a href="/sync" style="color:#6b7280; font-size:12px;">Новый ПК? Загрузить базу с Яндекс Диска</a></div>
+    </div>
+  </div>
+</body>
+</html>

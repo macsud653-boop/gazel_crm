@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ГАЗельСервисСпб | {{ page_title }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+
+<style id="mobile-css">
+@media (max-width: 768px) {
+  body {
+    flex-direction: column !important;
+    display: block !important;
+  }
+  .sidebar, aside, nav.sidebar {
+    width: 100% !important;
+    min-width: 100% !important;
+    height: auto !important;
+    position: sticky !important;
+    top: 0;
+    z-index: 100;
+    padding: 10px 12px !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border, #e5e7eb) !important;
+    box-sizing: border-box;
+  }
+  .sidebar nav, .nav {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 6px !important;
+    overflow-x: auto;
+    margin-top: 8px !important;
+    padding-bottom: 2px;
+  }
+  .sidebar a, .nav a {
+    white-space: nowrap;
+    padding: 8px 12px !important;
+    font-size: 14px !important;
+    margin: 0 !important;
+  }
+  .main, main, .content {
+    margin-left: 0 !important;
+    padding: 12px !important;
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+  .header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+  }
+  .header h1 {
+    font-size: 20px !important;
+  }
+  .header .btn {
+    width: 100%;
+    text-align: center;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 8px !important;
+  }
+  .kpi {
+    padding: 12px !important;
+  }
+  .kpi-value {
+    font-size: 17px !important;
+  }
+  .form-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+  input, select, textarea {
+    font-size: 16px !important; /* убирает авто-зум на iPhone */
+  }
+  .card {
+    padding: 14px !important;
+    margin-bottom: 12px !important;
+  }
+  table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+}
+</style>
+
+
+<style id="role-css">
+.user-box {
+  margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border, #e5e7eb);
+  font-size: 13px; display: flex; flex-direction: column; gap: 8px;
+}
+.role-badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: #dbeafe; color: #1e40af; width: fit-content;
+}
+.role-badge.viewer { background: #fef3c7; color: #92400e; }
+.viewer-banner {
+  background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+  padding: 8px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 14px;
+}
+body.role-viewer form[method="post"]:not(.logout-form):not(.sync-form),
+body.role-viewer button[onclick*="toggleEl('add-"],
+body.role-viewer button[onclick*="toggleEl('payout-"],
+body.role-viewer button[onclick*="toggleEl('adjust-"],
+body.role-viewer button[onclick*="toggleEl('percent-"],
+body.role-viewer button[onclick*="toggleEl('edit-"] {
+  display: none !important;
+}
+</style>
+
+</head>
+<body class="{% if request.state.user %}role-{{ request.state.user.role }}{% endif %}">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">Г</div>
+      <div>ГАЗЕЛЬ<br>СЕРВИС СПБ</div>
+    </div>
+    <a href="/finance" class="nav-link {% if active == 'finance' %}active{% endif %}">Финансы (ДДС)</a>
+    <a href="/orders" class="nav-link {% if active == 'orders' %}active{% endif %}">Заказ-наряды</a>
+    <a href="/masters" class="nav-link {% if active == 'masters' %}active{% endif %}">Мастера</a>
+      <a href="/sync" class="{% if active == 'sync' %}active{% endif %}">Яндекс Диск</a>
+  
+  {% if request.state.user %}
+  <div class="user-box">
+    <div>
+      <strong>{{ request.state.user.username }}</strong>
+      <div><span class="role-badge {{ request.state.user.role }}">{% if request.state.user.role == 'admin' %}Администратор{% else %}Только просмотр{% endif %}</span></div>
+    </div>
+    <form method="post" action="/logout" class="logout-form" style="margin:0;">
+      <button type="submit" class="btn btn-secondary btn-sm" style="width:100%;">Выйти</button>
+    </form>
+  </div>
+  {% endif %}
+
+</aside>
+
+  <main class="main">
+    
+  {% if request.state.user and request.state.user.role != 'admin' %}
+  <div class="viewer-banner">Режим наблюдателя: вы можете просматривать данные и печатать расчётки, но редактирование отключено.</div>
+  {% endif %}
+
+  {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

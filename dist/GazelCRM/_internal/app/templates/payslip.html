@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Расчётный лист — {{ stat.master.name }}</title>
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; color: #111; margin: 0; padding: 24px; background: #f3f4f6; }
+    .sheet { max-width: 820px; margin: 0 auto; background: #fff; padding: 32px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    .top-bar { max-width: 820px; margin: 0 auto 16px; display: flex; justify-content: space-between; }
+    .btn { padding: 8px 16px; border: 1px solid #d1d5db; background: #fff; border-radius: 6px; cursor: pointer; font-size: 14px; text-decoration: none; color: #111; }
+    .btn-primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    .meta { color: #555; font-size: 14px; margin-bottom: 20px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; border-bottom: 2px solid #111; padding-bottom: 12px; }
+    h3 { margin: 20px 0 8px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 14px; }
+    th, td { border: 1px solid #d1d5db; padding: 7px 9px; text-align: left; }
+    th { background: #f9fafb; }
+    .num { text-align: right; white-space: nowrap; }
+    .summary { margin-top: 18px; width: 340px; margin-left: auto; }
+    .summary td { border: none; border-bottom: 1px solid #e5e7eb; padding: 6px 4px; }
+    .summary .total-row td { border-top: 2px solid #111; border-bottom: none; font-size: 16px; font-weight: 700; padding-top: 10px; }
+    .signs { margin-top: 40px; display: flex; justify-content: space-between; font-size: 14px; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .sheet { box-shadow: none; padding: 0; max-width: 100%; }
+      .top-bar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <a href="/masters" class="btn">← Назад в CRM</a>
+    <button class="btn btn-primary" onclick="window.print()">Печать / Сохранить в PDF</button>
+  </div>
+
+  <div class="sheet">
+    <h1>Расчётный лист мастера</h1>
+    <div class="meta">
+      <div>
+        <strong>ГазельСервисСпб</strong> (Новосаратовка, Рабочая ул., 4 ст3)<br>
+        Сотрудник: <strong>{{ stat.master.name }}</strong> {% if stat.master.phone %}({{ stat.master.phone }}){% endif %}
+      </div>
+      <div style="text-align:right;">
+        Период: <strong>{{ period_label }}</strong><br>
+        Дата формирования: {{ today_str }}
+      </div>
+    </div>
+
+    <h3>1. Выполненные и оплаченные заказ-наряды ({{ stat.paid_count }})</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Дата</th>
+          <th>№</th>
+          <th>Госномер</th>
+          <th class="num">Сумма работ</th>
+          <th class="num">Ставка</th>
+          <th class="num">Начислено</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in stat.paid_orders %}
+        <tr>
+          <td>{{ (o.paid_date or o.created_date).strftime('%d.%m.%Y') }}</td>
+          <td>#{{ o.id }}</td>
+          <td>{{ o.car_number }}</td>
+          <td class="num">{{ o.work_total|rub }}</td>
+          <td class="num">{{ o.master_percent }}%</td>
+          <td class="num"><strong>{{ o.master_salary|rub }}</strong></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center; color:#666;">Оплаченных заказов за период нет</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if stat.operations %}
+    <h3>2. Премии, удержания и выплаты</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Дата</th>
+          <th>Операция</th>
+          <th>Комментарий</th>
+          <th class="num">Сумма</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for op in stat.operations %}
+        <tr>
+          <td>{{ op.op_date.strftime('%d.%m.%Y') }}</td>
+          <td>{{ op.op_type }}{% if op.account %} ({{ op.account }}){% endif %}</td>
+          <td>{{ op.comment or '—' }}</td>
+          <td class="num">{{ op.amount|rub }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    <table class="summary">
+      <tr><td>Начислено по заказам:</td><td class="num">{{ stat.orders_salary|rub }}</td></tr>
+      {% if stat.bonuses > 0 %}
+      <tr><td>Премии:</td><td class="num">+{{ stat.bonuses|rub }}</td></tr>
+      {% endif %}
+      {% if stat.penalties > 0 %}
+      <tr><td>Удержания:</td><td class="num">-{{ stat.penalties|rub }}</td></tr>
+      {% endif %}
+      <tr><td>Выплачено ранее (авансы / ЗП):</td><td class="num">-{{ stat.paid_out|rub }}</td></tr>
+      <tr class="total-row"><td>К выдаче на руки:</td><td class="num">{{ stat.remaining|rub }}</td></tr>
+    </table>
+
+    <div class="signs">
+      <div>Руководитель: _____________________</div>
+      <div>Мастер ({{ stat.master.name }}): _____________________</div>
+    </div>
+  </div>
+</body>
+</html>
