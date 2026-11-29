@@ -1,13 +1,19 @@
+import json
 import os
 import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
-import requests
 
 APP_VERSION = "1.1.0"
 GITHUB_REPO = "macsud653-boop/GITHUB_REPO_GAZEL"
+HEADERS = {
+    "Accept": "application/vnd.github+json",
+    "User-Agent": "GazelCRM-Updater",
+}
 
 
 def _parse_version(v: str) -> tuple:
@@ -23,12 +29,14 @@ def _parse_version(v: str) -> tuple:
 
 def check_for_updates() -> dict:
     url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+    req = urllib.request.Request(url, headers=HEADERS)
     try:
-        resp = requests.get(url, timeout=8, headers={"Accept": "application/vnd.github+json"})
-        if resp.status_code == 404:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
             return {"ok": False, "error": "Релизы на GitHub пока не найдены"}
-        resp.raise_for_status()
-        data = resp.json()
+        return {"ok": False, "error": f"Ошибка GitHub ({e.code})"}
     except Exception as e:
         return {"ok": False, "error": f"Нет связи с GitHub: {e}"}
 
@@ -57,12 +65,13 @@ def check_for_updates() -> dict:
 def download_and_run_installer(download_url: str) -> dict:
     try:
         tmp_path = Path(tempfile.gettempdir()) / "GazelCRM_Setup_Update.exe"
-        with requests.get(download_url, stream=True, timeout=60) as r:
-            r.raise_for_status()
-            with open(tmp_path, "wb") as f:
-                for chunk in r.iter_content(chunk_size=1024 * 256):
-                    if chunk:
-                        f.write(chunk)
+        req = urllib.request.Request(download_url, headers={"User-Agent": "GazelCRM-Updater"})
+        with urllib.request.urlopen(req, timeout=60) as r, open(tmp_path, "wb") as f:
+            while True:
+                chunk = r.read(1024 * 256)
+                if not chunk:
+                    break
+                f.write(chunk)
 
         def _launch_and_exit():
             time.sleep(1.0)
