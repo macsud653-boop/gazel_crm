@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>УПД к ЗН-{{ order.id }} от {{ order.created_date.strftime('%d.%m.%Y') }}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #000; margin: 0; padding: 16px; background: #f3f4f6; font-size: 10px; }
+    .top-bar { max-width: 1040px; margin: 0 auto 12px; display: flex; justify-content: space-between; }
+    .btn { padding: 8px 16px; border: 1px solid #ccc; background: #fff; border-radius: 6px; cursor: pointer; text-decoration: none; color: #000; font-size: 13px; }
+    .btn-primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .sheet { max-width: 1040px; margin: 0 auto 20px; background: #fff; padding: 22px 26px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .page-break { page-break-after: always; }
+    table { width: 100%; border-collapse: collapse; }
+    .head-tbl td { vertical-align: top; padding: 2px 4px; }
+    .status-box { border: 2px solid #000; padding: 6px; text-align: center; font-weight: bold; font-size: 12px; width: 90px; margin-top: 6px; }
+    .u-line { border-bottom: 1px solid #000; display: inline-block; min-width: 180px; padding: 0 4px; }
+    .grid-tbl th, .grid-tbl td { border: 1px solid #000; padding: 4px 5px; }
+    .grid-tbl th { text-align: center; font-weight: normal; font-size: 9px; }
+    .num { text-align: right; white-space: nowrap; }
+    .center { text-align: center; }
+    .sign-cols { display: flex; justify-content: space-between; gap: 24px; margin-top: 14px; }
+    .sign-col { width: 48%; }
+    .sign-line { border-bottom: 1px solid #000; height: 22px; margin-top: 8px; }
+    .sub-hint { font-size: 8px; text-align: center; color: #333; }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      body { background: #fff; padding: 0; }
+      .top-bar { display: none; }
+      .sheet { box-shadow: none; padding: 0; margin: 0; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <a href="/orders" class="btn">← Назад к заказ-нарядам</a>
+    <button class="btn btn-primary" onclick="window.print()">Печать УПД / Сохранить в PDF</button>
+  </div>
+
+  <!-- ЛИСТ 1 -->
+  <div class="sheet page-break">
+    <table class="head-tbl">
+      <tr>
+        <td style="width:140px; border-right:2px solid #000;">
+          <strong>Универсальный передаточный документ</strong>
+          <div class="status-box">Статус: 2</div>
+          <div style="font-size:8px; margin-top:6px;">2 — передаточный документ (акт)</div>
+        </td>
+        <td style="padding-left:10px;">
+          <div style="margin-bottom:6px;">
+            Счет-фактура № <span class="u-line"><strong>ЗН-{{ order.id }}</strong></span> от <span class="u-line"><strong>{{ order.created_date.strftime('%d.%m.%Y') }}</strong></span> (1)
+          </div>
+          <table style="width:100%;">
+            <tr>
+              <td style="width:50%;">
+                <strong>Продавец:</strong> <span class="u-line">ИП Зайцев Александр Викторович</span> (2)<br>
+                <strong>Адрес:</strong> <span class="u-line">190000, г. Санкт-Петербург</span> (2а)<br>
+                <strong>ИНН/КПП продавца:</strong> <span class="u-line">781641877732 / —</span> (2б)<br>
+                <strong>Документ об отгрузке:</strong> № ЗН-{{ order.id }} от {{ order.created_date.strftime('%d.%m.%Y') }} (5а)
+              </td>
+              <td style="width:50%;">
+                <strong>Покупатель:</strong> <span class="u-line">{{ order.client.name if order.client else 'Частное лицо' }}</span> (6)<br>
+                <strong>Адрес:</strong> <span class="u-line">{{ order.client.address if order.client else '—' }}</span> (6а)<br>
+                <strong>ИНН/КПП покупателя:</strong> <span class="u-line">{{ (order.client.inn ~ (' / ' ~ order.client.kpp if order.client.kpp else '')) if order.client else '—' }}</span> (6б)<br>
+                <strong>Валюта:</strong> Российский рубль, 643 (7)
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+
+    <table class="grid-tbl" style="margin-top:8px;">
+      <thead>
+        <tr>
+          <th style="width:30px;">№ п/п</th>
+          <th>Наименование товара (описание выполненных работ, оказанных услуг)</th>
+          <th style="width:45px;">Код вида</th>
+          <th style="width:45px;">Ед. изм.</th>
+          <th style="width:55px;">Кол-во</th>
+          <th style="width:80px;">Цена за ед.</th>
+          <th style="width:90px;">Стоимость без налога</th>
+          <th style="width:55px;">Акциз</th>
+          <th style="width:65px;">Налог. ставка</th>
+          <th style="width:70px;">Сумма налога</th>
+          <th style="width:90px;">Стоимость с налогом</th>
+        </tr>
+        <tr>
+          <th>1</th><th>1а</th><th>1б</th><th>2а</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% set ns = namespace(idx=1) %}
+        {% for item in order.items %}
+          {% if item.work_name %}
+          <tr>
+            <td class="center">{{ ns.idx }}</td>
+            <td>{{ item.work_name }}</td>
+            <td class="center">—</td>
+            <td class="center">усл</td>
+            <td class="num">1</td>
+            <td class="num">{{ item.work_price|num }}</td>
+            <td class="num">{{ item.work_price|num }}</td>
+            <td class="center">без акциза</td>
+            <td class="center">Без НДС</td>
+            <td class="center">Без НДС</td>
+            <td class="num">{{ item.work_price|num }}</td>
+          </tr>
+          {% set ns.idx = ns.idx + 1 %}
+          {% endif %}
+          {% if item.part_name %}
+          <tr>
+            <td class="center">{{ ns.idx }}</td>
+            <td>{{ item.part_name }}</td>
+            <td class="center">—</td>
+            <td class="center">шт</td>
+            <td class="num">1</td>
+            <td class="num">{{ item.part_sell_price|num }}</td>
+            <td class="num">{{ item.part_sell_price|num }}</td>
+            <td class="center">без акциза</td>
+            <td class="center">Без НДС</td>
+            <td class="center">Без НДС</td>
+            <td class="num">{{ item.part_sell_price|num }}</td>
+          </tr>
+          {% set ns.idx = ns.idx + 1 %}
+          {% endif %}
+        {% endfor %}
+        {% if order.discount_percent > 0 %}
+        <tr>
+          <td colspan="6" class="num">Скидка ({{ order.discount_percent|int }}%):</td>
+          <td class="num">-{{ (order.work_total * order.discount_percent / 100.0)|num }}</td>
+          <td colspan="3" class="center">X</td>
+          <td class="num">-{{ (order.work_total * order.discount_percent / 100.0)|num }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td colspan="6"><strong>Всего к оплате (9)</strong></td>
+          <td class="num"><strong>{{ order.client_total|num }}</strong></td>
+          <td colspan="2" class="center">X</td>
+          <td class="center">Без НДС</td>
+          <td class="num"><strong>{{ order.client_total|num }}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div style="margin-top:16px;">
+      Индивидуальный предприниматель ______________________ / <u>Зайцев Александр Викторович</u> /
+    </div>
+  </div>
+
+  <!-- ЛИСТ 2 -->
+  <div class="sheet">
+    <div style="display:flex; justify-content:space-between; margin-bottom:10px; font-weight:bold;">
+      <div>Универсальный передаточный документ № ЗН-{{ order.id }} от {{ order.created_date.strftime('%d.%m.%Y') }} г.</div>
+      <div>Лист 2</div>
+    </div>
+
+    <div class="sign-cols">
+      <div class="sign-col" style="border-right:1px solid #000; padding-right:18px;">
+        <div>Товар (груз) передал / услуги, результаты работ, права сдал [10]</div>
+        <div class="sign-line"></div>
+        <div class="sub-hint">(должность) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (подпись) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (ф.и.о.)</div>
+
+        <div style="margin-top:12px;">Дата отгрузки, передачи (сдачи): «{{ order.created_date.strftime('%d') }}» {{ order.created_date.strftime('%m.%Y') }} г. [11]</div>
+
+        <div style="margin-top:14px;">Ответственный за правильность оформления факта хозяйственной жизни [13]</div>
+        <div class="sign-line"></div>
+        <div class="sub-hint">(должность) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (подпись) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (ф.и.о.)</div>
+
+        <div style="margin-top:14px;">Наименование экономического субъекта — составителя документа [14]</div>
+        <div style="border-bottom:1px solid #000; padding:4px 0; font-weight:bold;">ИП Зайцев Александр Викторович ИНН 781641877732</div>
+        <div style="margin-top:14px; font-weight:bold;">М.П.</div>
+      </div>
+
+      <div class="sign-col">
+        <div>Товар (груз) получил / услуги, результаты работ, права принял [15]</div>
+        <div class="sign-line"></div>
+        <div class="sub-hint">(должность) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (подпись) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (ф.и.о.)</div>
+
+        <div style="margin-top:12px;">Дата отгрузки, получения (приемки): «____» ______________ 20____ г. [16]</div>
+
+        <div style="margin-top:14px;">Ответственный за правильность оформления факта хозяйственной жизни [18]</div>
+        <div class="sign-line"></div>
+        <div class="sub-hint">(должность) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (подпись) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; (ф.и.о.)</div>
+
+        <div style="margin-top:14px;">Наименование экономического субъекта — составителя документа [19]</div>
+        <div style="border-bottom:1px solid #000; padding:4px 0; font-weight:bold;">
+          {{ (order.client.name ~ ' ИНН ' ~ order.client.inn ~ (' КПП ' ~ order.client.kpp if order.client.kpp else '')) if order.client else 'Заказчик' }}
+        </div>
+        <div style="margin-top:14px; font-weight:bold;">М.П.</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

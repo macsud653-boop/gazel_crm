@@ -1,4 +1,4 @@
-from app.updater import check_for_updates, download_and_run_installer, APP_VERSION
+import sys as _sys
 from pathlib import Path
 from datetime import date, datetime
 from typing import List, Optional
@@ -10,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.updater import check_for_updates, download_and_run_installer, APP_VERSION
 from app.database import Base, engine, SessionLocal, get_db
 from app import models, auth, sync_ydisk
 
@@ -17,38 +18,62 @@ Base.metadata.create_all(bind=engine)
 
 
 def migrate_db():
-    """Безопасно добавляет новые колонки в существующую gazel.db без потери данных."""
+    """Безопасно обновляет структуру gazel.db и переносит старые счета ДДС без потери данных."""
     with engine.begin() as conn:
-        cols = {row[1] for row in conn.execute(text("PRAGMA table_info(masters)"))}
-        additions = [
+        # 1. Новые колонки в masters
+        m_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(masters)"))}
+        m_additions = [
             ("phone", "VARCHAR DEFAULT ''"),
             ("hire_date", "DATE"),
             ("bank_details", "VARCHAR DEFAULT ''"),
             ("notes", "VARCHAR DEFAULT ''"),
             ("is_active", "BOOLEAN DEFAULT 1"),
         ]
-        for col_name, col_def in additions:
-            if col_name not in cols:
+        for col_name, col_def in m_additions:
+            if col_name not in m_cols:
                 conn.execute(text(f"ALTER TABLE masters ADD COLUMN {col_name} {col_def}"))
+
+        # 2. Новые колонки в orders
+        o_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(orders)"))}
+        o_additions = [
+            ("client_id", "INTEGER"),
+            ("car_id", "INTEGER"),
+            ("car_model", "VARCHAR DEFAULT ''"),
+            ("vin", "VARCHAR DEFAULT ''"),
+            ("mileage", "VARCHAR DEFAULT ''"),
+            ("complaint", "VARCHAR DEFAULT ''"),
+        ]
+        for col_name, col_def in o_additions:
+            if col_name not in o_cols:
+                conn.execute(text(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}"))
+
+        # 3. Объединение счетов ДДС: Перевод -> Наличные, Терминал -> Расчетный счет
+        conn.execute(text("UPDATE transactions SET account = 'Наличные' WHERE account = 'Перевод'"))
+        conn.execute(text("UPDATE transactions SET account = 'Расчетный счет' WHERE account = 'Терминал'"))
+        conn.execute(text("UPDATE orders SET payment_account = 'Наличные' WHERE payment_account = 'Перевод'"))
+        conn.execute(text("UPDATE orders SET payment_account = 'Расчетный счет' WHERE payment_account = 'Терминал'"))
+        conn.execute(text("UPDATE master_operations SET account = 'Наличные' WHERE account = 'Перевод'"))
+        conn.execute(text("UPDATE master_operations SET account = 'Расчетный счет' WHERE account = 'Терминал'"))
 
 
 migrate_db()
 
 app = FastAPI(title="ГазельСервисСпб CRM")
-import sys as _sys
-from pathlib import Path
 _base_dir = Path(getattr(_sys, "_MEIPASS", "."))
 app.mount("/static", StaticFiles(directory=str(_base_dir / "app" / "static"), check_dir=False), name="static")
-import sys as _sys
-_base_dir = Path(getattr(_sys, "_MEIPASS", "."))
 templates = Jinja2Templates(directory=str(_base_dir / "app" / "templates"))
 
 
 def format_rub(value: float) -> str:
-    return f"{value:,.2f}".replace(",", " ") + " ₽"
+    return f"{(value or 0.0):,.2f}".replace(",", " ") + " ₽"
+
+
+def format_num(value: float) -> str:
+    return f"{(value or 0.0):,.2f}".replace(",", " ").replace(".", ",")
 
 
 templates.env.filters["rub"] = format_rub
+templates.env.filters["num"] = format_num
 
 MONTH_NAMES = [
     (1, "Январь"), (2, "Февраль"), (3, "Март"), (4, "Апрель"),
@@ -93,10 +118,13 @@ def sync_order_payment_tx(db: Session, order: models.Order):
     if order.status == "Оплачено":
         if not order.paid_date:
             order.paid_date = date.today()
+        client_label = f" — {order.client.name}" if order.client else ""
+        desc = f"Оплата ремонта авто {order.car_number}{client_label} ({order.master.name})"
         if existing:
             existing.amount = order.client_total
             existing.account = order.payment_account
             existing.tx_date = order.paid_date
+            existing.description = desc
         else:
             db.add(models.Transaction(
                 tx_date=order.paid_date,
@@ -104,7 +132,7 @@ def sync_order_payment_tx(db: Session, order: models.Order):
                 tx_type="Приход",
                 amount=order.client_total,
                 category="Оплата ремонта",
-                description=f"Оплата ремонта авто {order.car_number} ({order.master.name})",
+                description=desc,
                 car_number=order.car_number,
                 order_id=order.id,
             ))
@@ -189,7 +217,6 @@ def compute_master_stats(master: models.Master, selected_year: str, selected_mon
         "work_revenue": work_revenue,
         "avg_check": avg_check,
     }
-
 
 
 @app.middleware("http")
@@ -330,7 +357,6 @@ def register_submit(
     return resp
 
 
-
 @app.get("/sync", response_class=HTMLResponse)
 def sync_page(request: Request, msg: str = "", err: str = ""):
     cfg = sync_ydisk.load_config()
@@ -377,16 +403,132 @@ def sync_pull():
     except Exception as e:
         return RedirectResponse(url=f"/sync?{urlencode({'err': str(e)})}", status_code=303)
 
+
 @app.post("/logout")
 def logout():
     resp = RedirectResponse(url="/login", status_code=303)
     resp.delete_cookie("session_token")
     return resp
 
+
 @app.get("/")
 def root():
     return RedirectResponse(url="/orders", status_code=303)
 
+
+# ==================== КЛИЕНТЫ И АВТОПАРК ====================
+
+@app.get("/clients", response_class=HTMLResponse)
+def clients_page(request: Request, q: Optional[str] = None, client_type: Optional[str] = None, db: Session = Depends(get_db)):
+    all_clients = db.query(models.Client).order_by(models.Client.id.desc()).all()
+    q_clean = (q or "").strip().lower()
+    filtered = []
+    for c in all_clients:
+        if client_type and c.client_type != client_type:
+            continue
+        if q_clean:
+            cars_str = " ".join(f"{car.car_number} {car.car_model} {car.vin}" for car in c.cars)
+            haystack = f"{c.name} {c.inn} {c.phone} {c.address} {cars_str}".lower()
+            if q_clean not in haystack:
+                continue
+        filtered.append(c)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="clients.html",
+        context={
+            "page_title": "Клиенты и авто",
+            "active": "clients",
+            "clients": filtered,
+            "client_types": models.CLIENT_TYPES,
+            "current_type": client_type or "",
+            "search_q": q or "",
+        },
+    )
+
+
+@app.post("/clients/add")
+def add_client(
+    client_type: str = Form("Физлицо"),
+    name: str = Form(...),
+    inn: str = Form(""),
+    kpp: str = Form(""),
+    ogrn: str = Form(""),
+    phone: str = Form(""),
+    address: str = Form(""),
+    bank_details: str = Form(""),
+    notes: str = Form(""),
+    car_number: str = Form(""),
+    car_model: str = Form(""),
+    vin: str = Form(""),
+    car_year: str = Form(""),
+    car_color: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    if name.strip():
+        client = models.Client(
+            client_type=client_type,
+            name=name.strip(),
+            inn=inn.strip(),
+            kpp=kpp.strip(),
+            ogrn=ogrn.strip(),
+            phone=phone.strip(),
+            address=address.strip(),
+            bank_details=bank_details.strip(),
+            notes=notes.strip(),
+        )
+        db.add(client)
+        db.flush()
+        if car_number.strip():
+            db.add(models.ClientCar(
+                client_id=client.id,
+                car_number=car_number.strip().upper(),
+                car_model=car_model.strip(),
+                vin=vin.strip().upper(),
+                year=car_year.strip(),
+                color=car_color.strip(),
+            ))
+        db.commit()
+    return RedirectResponse(url="/clients", status_code=303)
+
+
+@app.post("/clients/{client_id}/cars/add")
+def add_client_car(
+    client_id: int,
+    car_number: str = Form(...),
+    car_model: str = Form(""),
+    vin: str = Form(""),
+    year: str = Form(""),
+    color: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    client = db.query(models.Client).filter(models.Client.id == client_id).first()
+    if client and car_number.strip():
+        db.add(models.ClientCar(
+            client_id=client.id,
+            car_number=car_number.strip().upper(),
+            car_model=car_model.strip(),
+            vin=vin.strip().upper(),
+            year=year.strip(),
+            color=color.strip(),
+        ))
+        db.commit()
+    return RedirectResponse(url="/clients", status_code=303)
+
+
+@app.post("/clients/{client_id}/delete")
+def delete_client(client_id: int, db: Session = Depends(get_db)):
+    client = db.query(models.Client).filter(models.Client.id == client_id).first()
+    if client:
+        for o in client.orders:
+            o.client_id = None
+            o.car_id = None
+        db.delete(client)
+        db.commit()
+    return RedirectResponse(url="/clients", status_code=303)
+
+
+# ==================== ЗАКАЗ-НАРЯДЫ И ПЕЧАТЬ ====================
 
 @app.get("/orders", response_class=HTMLResponse)
 def orders_page(request: Request, status: Optional[str] = None, db: Session = Depends(get_db)):
@@ -395,6 +537,27 @@ def orders_page(request: Request, status: Optional[str] = None, db: Session = De
         query = query.filter(models.Order.status == status)
     orders = query.all()
     masters = db.query(models.Master).filter(models.Master.is_active == True).all()
+    clients = db.query(models.Client).order_by(models.Client.name.asc()).all()
+
+    clients_data = []
+    for c in clients:
+        clients_data.append({
+            "id": c.id,
+            "type": c.client_type,
+            "name": c.name,
+            "inn": c.inn or "",
+            "phone": c.phone or "",
+            "cars": [
+                {
+                    "id": car.id,
+                    "number": car.car_number,
+                    "model": car.car_model or "",
+                    "vin": car.vin or "",
+                }
+                for car in c.cars
+            ],
+        })
+
     return templates.TemplateResponse(
         request=request,
         name="orders.html",
@@ -403,6 +566,9 @@ def orders_page(request: Request, status: Optional[str] = None, db: Session = De
             "active": "orders",
             "orders": orders,
             "masters": masters,
+            "clients": clients,
+            "clients_data": clients_data,
+            "client_types": models.CLIENT_TYPES,
             "statuses": models.ORDER_STATUSES,
             "accounts": models.ACCOUNTS,
             "current_status": status,
@@ -412,7 +578,22 @@ def orders_page(request: Request, status: Optional[str] = None, db: Session = De
 
 @app.post("/orders/create")
 def create_order(
-    car_number: str = Form(...),
+    client_mode: str = Form("none"),  # existing / new / none
+    client_id: Optional[str] = Form(None),
+    car_select_id: Optional[str] = Form(None),
+    new_client_type: str = Form("Физлицо"),
+    new_client_name: str = Form(""),
+    new_client_inn: str = Form(""),
+    new_client_kpp: str = Form(""),
+    new_client_phone: str = Form(""),
+    new_client_address: str = Form(""),
+    car_number: str = Form(""),
+    car_model: str = Form(""),
+    vin: str = Form(""),
+    car_year: str = Form(""),
+    car_color: str = Form(""),
+    mileage: str = Form(""),
+    complaint: str = Form(""),
     master_id: int = Form(...),
     master_percent: float = Form(40.0),
     discount_percent: float = Form(0.0),
@@ -425,8 +606,72 @@ def create_order(
     part_sell_price: List[float] = Form([]),
     db: Session = Depends(get_db),
 ):
+    resolved_client_id = None
+    resolved_car_id = None
+    final_car_number = car_number.strip().upper()
+    final_car_model = car_model.strip()
+    final_vin = vin.strip().upper()
+
+    if client_mode == "new" and new_client_name.strip():
+        new_c = models.Client(
+            client_type=new_client_type,
+            name=new_client_name.strip(),
+            inn=new_client_inn.strip(),
+            kpp=new_client_kpp.strip(),
+            phone=new_client_phone.strip(),
+            address=new_client_address.strip(),
+        )
+        db.add(new_c)
+        db.flush()
+        resolved_client_id = new_c.id
+        if final_car_number:
+            new_car = models.ClientCar(
+                client_id=new_c.id,
+                car_number=final_car_number,
+                car_model=final_car_model,
+                vin=final_vin,
+                year=car_year.strip(),
+                color=car_color.strip(),
+            )
+            db.add(new_car)
+            db.flush()
+            resolved_car_id = new_car.id
+
+    elif client_mode == "existing" and client_id and client_id.isdigit():
+        c_obj = db.query(models.Client).filter(models.Client.id == int(client_id)).first()
+        if c_obj:
+            resolved_client_id = c_obj.id
+            if car_select_id and car_select_id.isdigit():
+                car_obj = db.query(models.ClientCar).filter(models.ClientCar.id == int(car_select_id)).first()
+                if car_obj:
+                    resolved_car_id = car_obj.id
+                    final_car_number = car_obj.car_number
+                    final_car_model = car_obj.car_model or final_car_model
+                    final_vin = car_obj.vin or final_vin
+            elif final_car_number:
+                new_car = models.ClientCar(
+                    client_id=c_obj.id,
+                    car_number=final_car_number,
+                    car_model=final_car_model,
+                    vin=final_vin,
+                    year=car_year.strip(),
+                    color=car_color.strip(),
+                )
+                db.add(new_car)
+                db.flush()
+                resolved_car_id = new_car.id
+
+    if not final_car_number:
+        final_car_number = "БЕЗ НОМЕРА"
+
     order = models.Order(
-        car_number=car_number.strip().upper(),
+        client_id=resolved_client_id,
+        car_id=resolved_car_id,
+        car_number=final_car_number,
+        car_model=final_car_model,
+        vin=final_vin,
+        mileage=mileage.strip(),
+        complaint=complaint.strip(),
         master_id=master_id,
         master_percent=master_percent,
         discount_percent=discount_percent,
@@ -473,6 +718,32 @@ def update_order_percent(order_id: int, master_percent: float = Form(...), db: S
         db.commit()
     return RedirectResponse(url="/orders", status_code=303)
 
+
+@app.get("/orders/{order_id}/print/order", response_class=HTMLResponse)
+def print_order_doc(request: Request, order_id: int, db: Session = Depends(get_db)):
+    order = db.query(models.Order).filter(models.Order.id == order_id).first()
+    if not order:
+        return RedirectResponse(url="/orders", status_code=303)
+    return templates.TemplateResponse(
+        request=request,
+        name="print_order.html",
+        context={"order": order, "today_str": date.today().strftime("%d.%m.%Y")},
+    )
+
+
+@app.get("/orders/{order_id}/print/upd", response_class=HTMLResponse)
+def print_upd_doc(request: Request, order_id: int, db: Session = Depends(get_db)):
+    order = db.query(models.Order).filter(models.Order.id == order_id).first()
+    if not order:
+        return RedirectResponse(url="/orders", status_code=303)
+    return templates.TemplateResponse(
+        request=request,
+        name="print_upd.html",
+        context={"order": order, "today_str": date.today().strftime("%d.%m.%Y")},
+    )
+
+
+# ==================== ФИНАНСЫ (ДДС) ====================
 
 @app.get("/finance", response_class=HTMLResponse)
 def finance_page(
@@ -751,7 +1022,6 @@ def update_master_percent(master_id: int, default_percent: float = Form(...), db
         master.default_percent = default_percent
         db.commit()
     return RedirectResponse(url="/masters", status_code=303)
-
 
 
 @app.post("/masters/{master_id}/apply-percent")

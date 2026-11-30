@@ -4,8 +4,48 @@ from sqlalchemy.orm import relationship
 from app.database import Base
 
 ORDER_STATUSES = ["В работе", "Ожидает оплаты", "Оплачено"]
+CLIENT_TYPES = ["Физлицо", "ИП", "Юридическое лицо"]
 FOUNDER_ACCOUNTS = ["Личные: А. Дубина", "Личные: А. Зайцев"]
-ACCOUNTS = ["Наличные", "Расчетный счет", "Перевод", "Терминал"] + FOUNDER_ACCOUNTS
+ACCOUNTS = ["Наличные", "Расчетный счет"] + FOUNDER_ACCOUNTS
+
+
+class Client(Base):
+    __tablename__ = "clients"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_type = Column(String, default="Физлицо")  # Физлицо / ИП / Юридическое лицо
+    name = Column(String, nullable=False)  # ФИО или Наименование организации
+    inn = Column(String, default="")
+    kpp = Column(String, default="")
+    ogrn = Column(String, default="")
+    phone = Column(String, default="")
+    address = Column(String, default="")
+    bank_details = Column(String, default="")
+    notes = Column(String, default="")
+
+    cars = relationship("ClientCar", back_populates="client", cascade="all, delete-orphan")
+    orders = relationship("Order", back_populates="client")
+
+    @property
+    def debt_total(self) -> float:
+        return round(
+            sum(o.client_total for o in self.orders if o.status == "Ожидает оплаты"),
+            2,
+        )
+
+
+class ClientCar(Base):
+    __tablename__ = "client_cars"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False)
+    car_number = Column(String, nullable=False)
+    car_model = Column(String, default="")
+    vin = Column(String, default="")
+    year = Column(String, default="")
+    color = Column(String, default="")
+
+    client = relationship("Client", back_populates="cars")
 
 
 class Master(Base):
@@ -29,7 +69,14 @@ class Order(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     created_date = Column(Date, default=date.today)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=True)
+    car_id = Column(Integer, ForeignKey("client_cars.id"), nullable=True)
     car_number = Column(String, nullable=False)
+    car_model = Column(String, default="")
+    vin = Column(String, default="")
+    mileage = Column(String, default="")
+    complaint = Column(String, default="")
+
     master_id = Column(Integer, ForeignKey("masters.id"), nullable=False)
     master_percent = Column(Float, default=40.0)
     discount_percent = Column(Float, default=0.0)
@@ -38,6 +85,8 @@ class Order(Base):
     paid_date = Column(Date, nullable=True)
     comment = Column(String, default="")
 
+    client = relationship("Client", back_populates="orders")
+    car = relationship("ClientCar")
     master = relationship("Master", back_populates="orders")
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
 
@@ -108,6 +157,7 @@ class MasterOperation(Base):
     transaction_id = Column(Integer, ForeignKey("transactions.id"), nullable=True)
 
     master = relationship("Master", back_populates="operations")
+
 
 class User(Base):
     __tablename__ = "users"

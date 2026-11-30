@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ГАЗельСервисСпб | {{ page_title }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+
+
+
+
+
+
+
+
+
+
+<style id="acrylic-theme-full">
+:root {
+  --bg-page:
+    radial-gradient(circle at 12% 16%, rgba(62, 124, 184, 0.24), transparent 42%),
+    radial-gradient(circle at 86% 82%, rgba(32, 72, 110, 0.28), transparent 46%),
+    radial-gradient(circle at 55% 6%, rgba(160, 196, 230, 0.10), transparent 34%),
+    linear-gradient(150deg, #0d1218 0%, #090d12 55%, #070a0e 100%);
+  --glass-sidebar: rgba(18, 25, 34, 0.56);
+  --glass-tile: rgba(255, 255, 255, 0.052);
+  --glass-tile-hover: rgba(255, 255, 255, 0.088);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-border-strong: rgba(255, 255, 255, 0.22);
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent: #f59e0b;
+  --ok-bg: rgba(16, 185, 129, 0.16);
+  --ok-text: #6ee7b7;
+  --ok-border: rgba(16, 185, 129, 0.36);
+  --warn-bg: rgba(245, 158, 11, 0.16);
+  --warn-text: #fcd34d;
+  --warn-border: rgba(245, 158, 11, 0.36);
+  --err-bg: rgba(239, 68, 68, 0.18);
+  --err-text: #fca5a5;
+  --err-border: rgba(239, 68, 68, 0.38);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: var(--bg-page) fixed;
+  color: var(--text-main);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+body { display: flex; align-items: stretch; }
+.layout, .app-layout, .wrapper { display: flex; width: 100%; min-height: 100vh; }
+
+/* Узкая полоска с иконками */
+.icon-rail {
+  width: 56px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 0;
+  gap: 10px;
+  background: rgba(10, 14, 20, 0.78);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  z-index: 20;
+}
+.rail-btn {
+  width: 38px; height: 38px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  color: #94a3b8; text-decoration: none;
+  border: 1px solid transparent; transition: all 0.16s ease;
+}
+.rail-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.rail-btn.active {
+  background: rgba(245, 158, 11, 0.18);
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.38);
+}
+.rail-spacer { flex: 1; }
+
+/* Основная акриловая боковая панель */
+aside, .sidebar {
+  width: 236px;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 16px;
+  background: var(--glass-sidebar);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border-right: 1px solid rgba(255, 255, 255, 0.10);
+  overflow-y: auto;
+}
+.brand, .logo, .sidebar-header {
+  display: flex; align-items: center; gap: 11px;
+  padding: 4px 8px 18px; margin-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-weight: 700; letter-spacing: 0.02em; color: #fff;
+}
+.brand-subtitle {
+  display: block; font-size: 9px; font-weight: 500;
+  letter-spacing: 0.06em; color: #94a3b8;
+  margin-top: 2px; text-transform: uppercase;
+}
+aside nav, .sidebar nav { display: flex; flex-direction: column; gap: 4px; }
+aside a, .sidebar a {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px; border-radius: 999px;
+  color: var(--text-muted); text-decoration: none;
+  font-size: 14px; font-weight: 500;
+  border: 1px solid transparent; transition: all 0.16s ease;
+}
+aside a:hover, .sidebar a:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+aside a.active, .sidebar a.active {
+  background: rgba(255, 255, 255, 0.11);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.user-box {
+  margin-top: auto; padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex; flex-direction: row; align-items: center;
+  gap: 10px; font-size: 13px; flex-wrap: wrap;
+}
+.user-avatar {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex; align-items: center; justify-content: center;
+  color: #cbd5e1; flex-shrink: 0;
+}
+.user-box .role-badge {
+  background: transparent; border: none; padding: 0;
+  color: #94a3b8; font-weight: 400; font-size: 12px;
+}
+
+/* Основная область */
+main, .main, .content { flex: 1; min-width: 0; padding: 24px 28px 36px; }
+h1, h2, h3, h4 { margin-top: 0; color: #fff; font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-size: 24px; margin-bottom: 16px; }
+h2 { font-size: 18px; margin-bottom: 12px; }
+a { color: #7dd3fc; }
+
+.page-header, .topbar, .header-row {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 18px;
+}
+.viewer-banner {
+  padding: 10px 16px; margin-bottom: 16px; border-radius: 12px;
+  background: rgba(56, 189, 248, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #bae6fd; font-size: 13px;
+}
+
+/* Стеклянные плитки */
+.stats-grid, .cards-grid, .kpi-grid, .summary-grid, .grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px; margin-bottom: 20px;
+}
+.card, .stat-card, .kpi-card, .box, .panel, .modal-content {
+  background: var(--glass-tile);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  padding: 18px 20px; margin-bottom: 18px; color: var(--text-main);
+}
+.stat-card, .kpi-card { margin-bottom: 0; transition: all 0.16s ease; }
+.stat-card:hover, .kpi-card:hover {
+  background: var(--glass-tile-hover);
+  border-color: var(--glass-border-strong);
+  transform: translateY(-1px);
+}
+
+/* Кнопки и фильтры */
+.btn, button, .filter-btn, .tab, a.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 16px; border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: var(--text-main) !important;
+  font-size: 13px; font-weight: 500; text-decoration: none;
+  cursor: pointer; transition: all 0.16s ease;
+}
+.btn:hover, button:hover, .filter-btn:hover, a.btn:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: var(--glass-border-strong); color: #fff !important;
+}
+.btn-primary, .filter-btn.active, .tab.active, a.btn.active {
+  background: rgba(56, 189, 248, 0.20) !important;
+  border-color: rgba(125, 211, 252, 0.45) !important;
+  color: #fff !important;
+}
+.btn-danger {
+  background: var(--err-bg) !important;
+  border-color: var(--err-border) !important;
+  color: var(--err-text) !important;
+}
+.btn-sm { padding: 5px 12px; font-size: 12px; }
+
+/* Поля ввода */
+input, select, textarea {
+  background: rgba(9, 13, 18, 0.65) !important;
+  color: var(--text-main) !important;
+  border: 1px solid var(--glass-border) !important;
+  border-radius: 10px; padding: 8px 11px;
+  font-family: inherit; font-size: 13px;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none; border-color: rgba(125, 211, 252, 0.55) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+}
+option { background: #0f1620; color: var(--text-main); }
+label { color: var(--text-muted); font-size: 12px; }
+
+/* Плиточные таблицы + растягивание колонок */
+.table-wrap, .table-responsive { width: 100%; overflow-x: auto !important; padding-bottom: 6px; }
+table {
+  width: 100%; border-collapse: separate; border-spacing: 0 8px;
+  background: transparent !important; font-variant-numeric: tabular-nums;
+}
+table th {
+  position: relative !important; text-align: left;
+  padding: 8px 18px 8px 14px !important;
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.05em; color: var(--text-muted) !important;
+  background: transparent !important; border: none !important;
+  white-space: nowrap; user-select: none;
+}
+tbody tr, tbody tr[style] { background: transparent !important; }
+tbody td, tbody td[style] {
+  padding: 13px 14px;
+  background: rgba(255, 255, 255, 0.048) !important;
+  color: var(--text-main) !important;
+  border-top: 1px solid var(--glass-border) !important;
+  border-bottom: 1px solid var(--glass-border) !important;
+  border-left: none !important; border-right: none !important;
+  vertical-align: middle;
+}
+tbody td:first-child {
+  border-left: 1px solid var(--glass-border) !important;
+  border-top-left-radius: 13px; border-bottom-left-radius: 13px;
+}
+tbody td:last-child {
+  border-right: 1px solid var(--glass-border) !important;
+  border-top-right-radius: 13px; border-bottom-right-radius: 13px;
+}
+tbody tr:hover td, tbody tr[style]:hover td {
+  background: rgba(255, 255, 255, 0.085) !important;
+  border-top-color: var(--glass-border-strong) !important;
+  border-bottom-color: var(--glass-border-strong) !important;
+}
+
+.col-resizer {
+  position: absolute; top: 6px; right: 0; width: 8px;
+  height: calc(100% - 12px); cursor: col-resize; z-index: 10;
+  border-right: 2px solid rgba(255, 255, 255, 0.16);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.col-resizer:hover, .col-resizer.resizing {
+  border-right-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.22);
+}
+
+/* Бейджи */
+.badge, .status-badge, span[class*="status"], span[class*="badge"] {
+  display: inline-block; padding: 4px 12px !important;
+  border-radius: 999px !important; font-size: 12px !important;
+  font-weight: 500 !important; background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--text-main) !important;
+  border: 1px solid var(--glass-border-strong) !important; white-space: nowrap;
+}
+.status-paid, .badge-success, .badge-green {
+  background: var(--ok-bg) !important; color: var(--ok-text) !important; border-color: var(--ok-border) !important;
+}
+.status-waiting, .badge-warning, .badge-yellow {
+  background: var(--warn-bg) !important; color: var(--warn-text) !important; border-color: var(--warn-border) !important;
+}
+
+.modal, .modal-backdrop { background: rgba(4, 7, 11, 0.72) !important; backdrop-filter: blur(8px); }
+
+@media print {
+  body, .card, table, th, td {
+    background: #fff !important; color: #000 !important;
+    box-shadow: none !important; border-color: #ccc !important;
+  }
+  .icon-rail, aside, .sidebar, .btn, button, .col-resizer { display: none !important; }
+  table { border-collapse: collapse; border-spacing: 0; }
+}
+</style>
+<style id="orders-ux-css">
+.orders-finder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  background: rgba(255, 255, 255, 0.052);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+}
+
+.orders-finder .field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.orders-finder input[type="text"] {
+  min-width: 220px;
+}
+
+.orders-finder input[type="date"] {
+  min-width: 155px;
+}
+
+.orders-finder .finder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.orders-empty-state {
+  padding: 44px 24px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(18px);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  color: #94a3b8;
+  margin-top: 8px;
+}
+
+.orders-empty-state h3 {
+  margin: 0 0 8px;
+  color: #f1f5f9;
+  font-size: 17px;
+}
+
+.orders-empty-state p {
+  margin: 0 0 18px;
+  font-size: 13px;
+}
+
+.orders-count-bar {
+  font-size: 12px;
+  color: #94a3b8;
+  margin: 0 0 8px 4px;
+}
+</style>
+<style id="updater-widget-css">
+.updater-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.updater-btn {
+  width: 100%;
+  justify-content: space-between !important;
+  font-size: 12px !important;
+  padding: 7px 12px !important;
+}
+.updater-btn.has-update {
+  background: rgba(16, 185, 129, 0.22) !important;
+  border-color: rgba(16, 185, 129, 0.5) !important;
+  color: #6ee7b7 !important;
+}
+.updater-status {
+  font-size: 11px;
+  color: #94a3b8;
+  padding: 0 4px;
+  line-height: 1.3;
+}
+</style>
+</head>
+<body class="{% if request.state.user %}role-{{ request.state.user.role }}{% endif %}">
+  <!-- ICON_RAIL_START -->
+<div class="icon-rail">
+  <a href="/orders" class="rail-btn" title="Заказ-наряды" data-path="/orders">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+  </a>
+  <a href="/finance" class="rail-btn" title="Финансы (ДДС)" data-path="/finance">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg>
+  </a>
+  <a href="/masters" class="rail-btn" title="Мастера" data-path="/masters">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+  </a>
+  <div class="rail-spacer"></div>
+  <a href="/sync" class="rail-btn" title="Яндекс Диск" data-path="/sync">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  </a>
+</div>
+<!-- ICON_RAIL_END -->
+<aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">Г</div>
+      <div>ГАЗЕЛЬ<br>СЕРВИС СПБ</div>
+    </div>
+    <a href="/finance" class="nav-link {% if active == 'finance' %}active{% endif %}">Финансы (ДДС)</a>
+    <a href="/orders" class="nav-link {% if active == 'orders' %}active{% endif %}">Заказ-наряды</a>
+    <a href="/masters" class="nav-link {% if active == 'masters' %}active{% endif %}">Мастера</a>
+      <a href="/sync" class="{% if active == 'sync' %}active{% endif %}">Яндекс Диск</a>
+  
+  {% if request.state.user %}
+  <div class="user-box">
+    <div>
+      <strong>{{ request.state.user.username }}</strong>
+      <div><span class="role-badge {{ request.state.user.role }}">{% if request.state.user.role == 'admin' %}Администратор{% else %}Только просмотр{% endif %}</span></div>
+    </div>
+    <form method="post" action="/logout" class="logout-form" style="margin:0;">
+      <button type="submit" class="btn btn-secondary btn-sm" style="width:100%;">Выйти</button>
+    </form>
+  </div>
+  {% endif %}
+
+</aside>
+
+  <main class="main">
+    
+  {% if request.state.user and request.state.user.role != 'admin' %}
+  <div class="viewer-banner">Режим наблюдателя: вы можете просматривать данные и печатать расчётки, но редактирование отключено.</div>
+  {% endif %}
+
+  {% block content %}{% endblock %}
+  </main>
+
+
+
+
+<script id="acrylic-theme-js">
+document.addEventListener("DOMContentLoaded", () => {
+  // 1. Активная иконка в левой полоске
+  const path = window.location.pathname;
+  document.querySelectorAll(".icon-rail .rail-btn").forEach(btn => {
+    const target = btn.getAttribute("data-path");
+    if (path.startsWith(target) || (path === "/" && target === "/finance")) btn.classList.add("active");
+  });
+
+  // 2. Подпись под логотипом и аватарка
+  const brand = document.querySelector(".brand, .logo, .sidebar-header");
+  if (brand && !brand.querySelector(".brand-subtitle")) {
+    const sub = document.createElement("span");
+    sub.className = "brand-subtitle";
+    sub.textContent = "Специализированный сервис ГАЗ";
+    brand.lastElementChild ? brand.lastElementChild.appendChild(sub) : brand.appendChild(sub);
+  }
+  const userBox = document.querySelector(".user-box");
+  if (userBox && !userBox.querySelector(".user-avatar")) {
+    const av = document.createElement("div");
+    av.className = "user-avatar";
+    av.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+    userBox.prepend(av);
+  }
+
+  // 3. Растягивание колонок таблиц с автосохранением
+  const pageKey = "crm_col_widths_v2_" + window.location.pathname;
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(pageKey) || "{}"); } catch (e) {}
+
+  document.querySelectorAll("table").forEach((table, tIdx) => {
+    let ths = table.querySelectorAll("thead tr:first-child th");
+    if (!ths.length) ths = table.querySelectorAll("tr:first-child th");
+    if (!ths.length) return;
+
+    if (!table.parentElement.classList.contains("table-wrap") && !table.parentElement.classList.contains("table-responsive")) {
+      const wrap = document.createElement("div");
+      wrap.className = "table-wrap";
+      table.parentNode.insertBefore(wrap, table);
+      wrap.appendChild(table);
+    }
+
+    const applyFixed = () => {
+      if (table.dataset.fixedReady) return;
+      ths.forEach(th => {
+        const w = Math.max(70, Math.round(th.getBoundingClientRect().width));
+        th.style.width = w + "px";
+        th.style.minWidth = w + "px";
+      });
+      table.style.tableLayout = "fixed";
+      table.style.width = "max-content";
+      table.style.minWidth = "100%";
+      table.dataset.fixedReady = "1";
+    };
+
+    if (Array.from(ths).some((_, cIdx) => saved[`${tIdx}_${cIdx}`])) {
+      applyFixed();
+      ths.forEach((th, cIdx) => {
+        const w = saved[`${tIdx}_${cIdx}`];
+        if (w) { th.style.width = w + "px"; th.style.minWidth = w + "px"; }
+      });
+    }
+
+    ths.forEach((th, cIdx) => {
+      const key = `${tIdx}_${cIdx}`;
+      th.querySelectorAll(".col-resizer").forEach(el => el.remove());
+
+      const resizer = document.createElement("div");
+      resizer.className = "col-resizer";
+      resizer.title = "Потяните, чтобы изменить ширину (двойной клик — сброс)";
+      th.appendChild(resizer);
+
+      let startX = 0, startW = 0;
+      resizer.addEventListener("mousedown", (e) => {
+        e.preventDefault(); e.stopPropagation();
+        applyFixed();
+        startX = e.pageX;
+        startW = th.getBoundingClientRect().width;
+        resizer.classList.add("resizing");
+        document.body.style.cursor = "col-resize";
+
+        const onMove = (ev) => {
+          const newW = Math.max(60, Math.round(startW + (ev.pageX - startX)));
+          th.style.width = newW + "px";
+          th.style.minWidth = newW + "px";
+        };
+        const onUp = () => {
+          resizer.classList.remove("resizing");
+          document.body.style.cursor = "";
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+          saved[key] = Math.round(th.getBoundingClientRect().width);
+          try { localStorage.setItem(pageKey, JSON.stringify(saved)); } catch (e) {}
+        };
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      });
+
+      resizer.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+        delete saved[key];
+        try { localStorage.setItem(pageKey, JSON.stringify(saved)); } catch (e) {}
+        th.style.width = ""; th.style.minWidth = "";
+        if (!Object.keys(saved).some(k => k.startsWith(`${tIdx}_`))) {
+          table.style.tableLayout = ""; table.style.width = "";
+          delete table.dataset.fixedReady;
+        }
+      });
+    });
+  });
+});
+</script>
+<script id="badge-color-fix">
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("span, .badge, .status-badge").forEach(el => {
+    const t = el.textContent.trim();
+    if (t === "Оплачено") {
+      el.style.cssText += ";background:rgba(16,185,129,0.16)!important;color:#6ee7b7!important;border-color:rgba(16,185,129,0.38)!important;";
+    } else if (t === "Ожидает оплаты") {
+      el.style.cssText += ";background:rgba(245,158,11,0.16)!important;color:#fcd34d!important;border-color:rgba(245,158,11,0.38)!important;";
+    } else if (t === "В работе") {
+      el.style.cssText += ";background:rgba(56,189,248,0.16)!important;color:#7dd3fc!important;border-color:rgba(56,189,248,0.38)!important;";
+    }
+  });
+});
+</script>
+<script id="kill-white-js">
+document.addEventListener("DOMContentLoaded", () => {
+  const root = document.querySelector("main, .main, .content") || document.body;
+
+  root.querySelectorAll("div, section, article, a, button").forEach(el => {
+    if (el.closest(".icon-rail, aside, .sidebar")) return;
+    const cs = getComputedStyle(el);
+    const m = cs.backgroundColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return;
+
+    const r = +m[1], g = +m[2], b = +m[3];
+    const a = m[4] === undefined ? 1 : +m[4];
+
+    // Если фон светлый/белый и непрозрачный — переводим в тёмное стекло
+    if (a > 0.5 && r > 210 && g > 210 && b > 210) {
+      el.style.setProperty("background", "rgba(255, 255, 255, 0.055)", "important");
+      el.style.setProperty("backdrop-filter", "blur(18px)", "important");
+      el.style.setProperty("border-color", "rgba(255, 255, 255, 0.12)", "important");
+    }
+
+    // Если текст внутри тёмный — осветляем
+    const cm = cs.color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    if (cm && +cm[1] < 90 && +cm[2] < 90 && +cm[3] < 90) {
+      el.style.setProperty("color", "#f1f5f9", "important");
+    }
+  });
+});
+</script>
+<script id="orders-ux-js">
+document.addEventListener("DOMContentLoaded", () => {
+  if (!window.location.pathname.startsWith("/orders")) return;
+
+  const table = document.querySelector("main table, .main table, .content table, table");
+  if (!table) return;
+  const tableWrap = table.closest(".table-wrap, .table-responsive") || table;
+  const rows = Array.from(table.querySelectorAll("tbody tr"));
+
+  // Нормализация госномера (чтобы латиница и кириллица искались одинаково)
+  const normPlate = (s) => {
+    const map = { A:"А", B:"В", E:"Е", K:"К", M:"М", H:"Н", O:"О", P:"Р", C:"С", T:"Т", Y:"У", X:"Х" };
+    return (s || "").toUpperCase().replace(/\s+/g, "").replace(/[ABEKMHOPCTYX]/g, ch => map[ch] || ch);
+  };
+
+  // Конвертация YYYY-MM-DD -> DD.MM.YYYY
+  const toRuDate = (iso) => {
+    if (!iso || !iso.includes("-")) return "";
+    const [y, m, d] = iso.split("-");
+    return `${d}.${m}.${y}`;
+  };
+
+  const todayIso = () => {
+    const d = new Date();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${d.getFullYear()}-${mm}-${dd}`;
+  };
+
+  // Создаём панель поиска и заглушку
+  const finder = document.createElement("div");
+  finder.className = "orders-finder";
+  finder.innerHTML = `
+    <div class="field">
+      <label>Госномер</label>
+      <input type="text" id="ord-plate-input" placeholder="Например: Н877УУ198">
+    </div>
+    <div class="field">
+      <label>Дата</label>
+      <input type="date" id="ord-date-input">
+    </div>
+    <div class="finder-actions">
+      <button type="button" class="btn" id="ord-today-btn">Сегодня</button>
+      <button type="button" class="btn btn-primary" id="ord-all-btn">Вся история заказ-нарядов</button>
+      <button type="button" class="btn" id="ord-reset-btn" style="display:none;">Скрыть / Сброс</button>
+    </div>
+  `;
+
+  const countBar = document.createElement("div");
+  countBar.className = "orders-count-bar";
+  countBar.style.display = "none";
+
+  const emptyState = document.createElement("div");
+  emptyState.className = "orders-empty-state";
+  emptyState.innerHTML = `
+    <h3>Поиск заказ-нарядов</h3>
+    <p>Введите госномер машины, выберите дату или откройте всю историю целиком.</p>
+    <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+      <button type="button" class="btn" id="ord-empty-today">Показать за сегодня</button>
+      <button type="button" class="btn btn-primary" id="ord-empty-all">Вся история заказ-нарядов</button>
+    </div>
+  `;
+
+  tableWrap.parentNode.insertBefore(finder, tableWrap);
+  tableWrap.parentNode.insertBefore(countBar, tableWrap);
+  tableWrap.parentNode.insertBefore(emptyState, tableWrap);
+
+  const plateInput = document.getElementById("ord-plate-input");
+  const dateInput = document.getElementById("ord-date-input");
+  const todayBtn = document.getElementById("ord-today-btn");
+  const allBtn = document.getElementById("ord-all-btn");
+  const resetBtn = document.getElementById("ord-reset-btn");
+
+  let showAll = false;
+
+  // Если перешли по фильтру статуса (?status=...), сразу показываем таблицу
+  if (window.location.search.includes("status=")) {
+    showAll = true;
+  }
+
+  const updateView = () => {
+    const qPlate = normPlate(plateInput.value);
+    const qDate = toRuDate(dateInput.value);
+    const hasFilter = Boolean(qPlate || qDate || showAll);
+
+    if (!hasFilter) {
+      tableWrap.style.display = "none";
+      countBar.style.display = "none";
+      emptyState.style.display = "block";
+      resetBtn.style.display = "none";
+      allBtn.classList.remove("active");
+      return;
+    }
+
+    emptyState.style.display = "none";
+    tableWrap.style.display = "";
+    countBar.style.display = "block";
+    resetBtn.style.display = "inline-flex";
+
+    let visible = 0;
+    rows.forEach(tr => {
+      const cells = tr.querySelectorAll("td");
+      const plateText = normPlate(cells[0] ? cells[0].textContent : "");
+      const rowText = tr.textContent || "";
+
+      const matchPlate = !qPlate || plateText.includes(qPlate);
+      const matchDate = !qDate || rowText.includes(qDate);
+
+      if (matchPlate && matchDate) {
+        tr.style.display = "";
+        visible++;
+      } else {
+        tr.style.display = "none";
+      }
+    });
+
+    countBar.textContent = visible
+      ? `Найдено заказ-нарядов: ${visible} из ${rows.length}`
+      : "По выбранному фильтру заказ-нарядов не найдено.";
+  };
+
+  plateInput.addEventListener("input", () => {
+    if (plateInput.value.trim()) showAll = false;
+    updateView();
+  });
+
+  dateInput.addEventListener("change", () => {
+    if (dateInput.value) showAll = false;
+    updateView();
+  });
+
+  const openToday = () => {
+    showAll = false;
+    plateInput.value = "";
+    dateInput.value = todayIso();
+    updateView();
+  };
+
+  const openAll = () => {
+    showAll = true;
+    plateInput.value = "";
+    dateInput.value = "";
+    updateView();
+  };
+
+  todayBtn.addEventListener("click", openToday);
+  document.getElementById("ord-empty-today").addEventListener("click", openToday);
+
+  allBtn.addEventListener("click", openAll);
+  document.getElementById("ord-empty-all").addEventListener("click", openAll);
+
+  resetBtn.addEventListener("click", () => {
+    showAll = false;
+    plateInput.value = "";
+    dateInput.value = "";
+    updateView();
+  });
+
+  updateView();
+});
+</script>
+<script id="updater-widget-js">
+document.addEventListener("DOMContentLoaded", () => {
+  const sidebar = document.querySelector("aside, .sidebar");
+  if (!sidebar || sidebar.querySelector(".updater-box")) return;
+
+  const box = document.createElement("div");
+  box.className = "updater-box";
+  box.innerHTML = `
+    <button type="button" class="btn updater-btn" id="crm-update-btn">
+      <span>Обновления</span>
+      <span style="opacity:0.7;">v1.1.0</span>
+    </button>
+    <div class="updater-status" id="crm-update-status"></div>
+  `;
+
+  const userBox = sidebar.querySelector(".user-box");
+  if (userBox) {
+    sidebar.insertBefore(box, userBox);
+  } else {
+    sidebar.appendChild(box);
+  }
+
+  const btn = document.getElementById("crm-update-btn");
+  const statusEl = document.getElementById("crm-update-status");
+  let pendingUrl = null;
+
+  btn.addEventListener("click", async () => {
+    // Если обновление уже найдено — скачиваем и запускаем установщик
+    if (pendingUrl) {
+      btn.disabled = true;
+      statusEl.textContent = "Скачивание установщика...";
+      try {
+        const res = await fetch("/api/update/install", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ download_url: pendingUrl })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          statusEl.textContent = "Запуск установщика... Окно сейчас закроется.";
+        } else {
+          statusEl.textContent = data.error || "Ошибка установки";
+          btn.disabled = false;
+        }
+      } catch (e) {
+        statusEl.textContent = "Ошибка сети";
+        btn.disabled = false;
+      }
+      return;
+    }
+
+    // Иначе проверяем наличие новой версии на GitHub
+    btn.disabled = true;
+    statusEl.textContent = "Проверка на GitHub...";
+    try {
+      const res = await fetch("/api/update/check");
+      const data = await res.json();
+      if (!data.ok) {
+        statusEl.textContent = data.error || "Не удалось проверить";
+      } else if (data.has_update) {
+        if (data.download_url) {
+          pendingUrl = data.download_url;
+          btn.classList.add("has-update");
+          btn.innerHTML = `<span>Установить v${data.latest_version}</span><span>↓</span>`;
+          statusEl.textContent = "Найдена новая версия! Нажмите ещё раз для установки.";
+        } else {
+          statusEl.textContent = `Есть v${data.latest_version}, но к релизу не прикреплён .exe`;
+        }
+      } else {
+        statusEl.textContent = `Установлена актуальная версия (v${data.current_version})`;
+      }
+    } catch (e) {
+      statusEl.textContent = "Ошибка соединения";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+});
+</script>
+</body>
+</html>

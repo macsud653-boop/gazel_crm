@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <h1>Клиенты и автопарк</h1>
+  <button class="btn btn-primary" onclick="document.getElementById('add-client-card').style.display='block'">
+    + Новый клиент
+  </button>
+</div>
+
+<div id="add-client-card" class="card" style="display:none;">
+  <h3 style="margin-bottom:14px;">Добавить клиента</h3>
+  <form method="post" action="/clients/add">
+    <div class="form-grid">
+      <div>
+        <label>Тип клиента</label>
+        <select name="client_type">
+          {% for ct in client_types %}
+          <option value="{{ ct }}">{{ ct }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>ФИО / Наименование ООО или ИП *</label>
+        <input type="text" name="name" required placeholder='Например: АВТОЛИГА+, ООО'>
+      </div>
+      <div>
+        <label>ИНН</label>
+        <input type="text" name="inn" placeholder="7807375378">
+      </div>
+      <div>
+        <label>КПП (для юрлиц)</label>
+        <input type="text" name="kpp" placeholder="780501001">
+      </div>
+      <div>
+        <label>ОГРН / ОГРНИП</label>
+        <input type="text" name="ogrn" placeholder="Необязательно">
+      </div>
+      <div>
+        <label>Телефон</label>
+        <input type="text" name="phone" placeholder="+7 (921) 380-67-33">
+      </div>
+      <div>
+        <label>Юридический / фактический адрес</label>
+        <input type="text" name="address" placeholder="г. Санкт-Петербург...">
+      </div>
+      <div>
+        <label>Банковские реквизиты</label>
+        <input type="text" name="bank_details" placeholder="Р/с, БИК, Банк">
+      </div>
+    </div>
+
+    <h4 style="margin:12px 0 8px; font-size:14px;">Первый автомобиль клиента (необязательно)</h4>
+    <div class="form-grid">
+      <div>
+        <label>Госномер</label>
+        <input type="text" name="car_number" placeholder="С465ХО198">
+      </div>
+      <div>
+        <label>Марка и модель</label>
+        <input type="text" name="car_model" placeholder="ГАЗ ГАЗЕЛЬ Next">
+      </div>
+      <div>
+        <label>VIN-номер</label>
+        <input type="text" name="vin" placeholder="XU42824DHM0000559">
+      </div>
+      <div>
+        <label>Год выпуска</label>
+        <input type="text" name="car_year" placeholder="2022">
+      </div>
+      <div>
+        <label>Цвет</label>
+        <input type="text" name="car_color" placeholder="Белый">
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px;">
+      <button type="submit" class="btn btn-primary">Сохранить клиента</button>
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('add-client-card').style.display='none'">Отмена</button>
+    </div>
+  </form>
+</div>
+
+<div class="card" style="padding:14px 18px;">
+  <form method="get" action="/clients" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+    <div style="min-width:170px;">
+      <label>Тип клиента</label>
+      <select name="client_type" onchange="this.form.submit()">
+        <option value="">Все типы</option>
+        {% for ct in client_types %}
+        <option value="{{ ct }}" {% if current_type == ct %}selected{% endif %}>{{ ct }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="flex:1; min-width:220px;">
+      <label>Поиск (название, ИНН, телефон, госномер, VIN)</label>
+      <input type="text" name="q" value="{{ search_q }}" placeholder="Поиск клиента или машины...">
+    </div>
+    <button type="submit" class="btn btn-primary">Найти</button>
+    <a href="/clients" class="btn btn-secondary">Сброс</a>
+  </form>
+</div>
+
+{% for c in clients %}
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+    <div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h3 style="margin:0;">{{ c.name }}</h3>
+        <span class="badge">{{ c.client_type }}</span>
+        {% if c.debt_total > 0 %}
+        <span class="badge badge-wait">Долг: {{ c.debt_total|rub }}</span>
+        {% endif %}
+      </div>
+      <div class="text-muted" style="margin-top:4px;">
+        {% if c.inn %}ИНН: {{ c.inn }}{% endif %}
+        {% if c.kpp %} • КПП: {{ c.kpp }}{% endif %}
+        {% if c.phone %} • Тел: {{ c.phone }}{% endif %}
+        {% if c.address %} • Адрес: {{ c.address }}{% endif %}
+      </div>
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('add-car-{{ c.id }}').style.display='block'">+ Добавить авто</button>
+      <form method="post" action="/clients/{{ c.id }}/delete" onsubmit="return confirm('Удалить клиента из справочника?');" style="margin:0;">
+        <button type="submit" class="btn btn-danger btn-sm">×</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="add-car-{{ c.id }}" style="display:none; padding:12px; border:1px solid rgba(255,255,255,0.12); border-radius:12px; margin-bottom:12px;">
+    <form method="post" action="/clients/{{ c.id }}/cars/add" class="form-grid" style="margin-bottom:0; align-items:end;">
+      <div><label>Госномер *</label><input type="text" name="car_number" required placeholder="А978ТС778"></div>
+      <div><label>Модель</label><input type="text" name="car_model" placeholder="ГАЗ ГАЗЕЛЬ Next"></div>
+      <div><label>VIN</label><input type="text" name="vin" placeholder="VIN"></div>
+      <div><label>Год</label><input type="text" name="year" placeholder="2021"></div>
+      <div><label>Цвет</label><input type="text" name="color" placeholder="Белый"></div>
+      <div style="display:flex; gap:6px;">
+        <button type="submit" class="btn btn-primary btn-sm">Сохранить</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('add-car-{{ c.id }}').style.display='none'">Отмена</button>
+      </div>
+    </form>
+  </div>
+
+  {% if c.cars %}
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    {% for car in c.cars %}
+    <div style="padding:8px 12px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); font-size:13px;">
+      <strong>{{ car.car_number }}</strong>
+      {% if car.car_model %} — {{ car.car_model }}{% endif %}
+      {% if car.vin %}<span class="text-muted"> • VIN: {{ car.vin }}</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="text-muted">Автомобили пока не добавлены</div>
+  {% endif %}
+</div>
+{% else %}
+<div class="card" style="text-align:center; color:var(--muted); padding:28px;">
+  Клиентов пока нет — нажми «+ Новый клиент» или создай клиента прямо при оформлении заказ-наряда.
+</div>
+{% endfor %}
+{% endblock %}

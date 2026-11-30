@@ -10,10 +10,88 @@
 <div id="new-order-card" class="card" style="display: none;">
   <h3 style="margin-bottom: 14px;">Новый заказ-наряд</h3>
   <form method="post" action="/orders/create">
+    <input type="hidden" name="client_mode" id="client-mode-input" value="existing">
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+      <button type="button" class="btn btn-primary btn-sm" id="mode-btn-existing" onclick="setClientMode('existing')">Клиент из базы</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="mode-btn-new" onclick="setClientMode('new')">+ Новый клиент (Физлицо / ИП / ООО)</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="mode-btn-none" onclick="setClientMode('none')">Быстрый заказ без клиента</button>
+    </div>
+
+    <!-- Режим 1: Выбор из базы -->
+    <div id="block-client-existing" class="form-grid" style="padding:12px; border:1px solid rgba(255,255,255,0.1); border-radius:12px; margin-bottom:14px;">
+      <div>
+        <label>Быстрый фильтр клиента (имя / ИНН)</label>
+        <input type="text" id="client-filter-input" placeholder="Начните вводить название или ИНН..." oninput="filterClientOptions()">
+      </div>
+      <div>
+        <label>Клиент из базы</label>
+        <select name="client_id" id="existing-client-select" onchange="onSelectClient()">
+          <option value="">— Выберите клиента —</option>
+          {% for c in clients %}
+          <option value="{{ c.id }}">{{ c.name }} ({{ c.client_type }}{% if c.inn %}, ИНН {{ c.inn }}{% endif %})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Автомобиль клиента</label>
+        <select name="car_select_id" id="existing-car-select" onchange="onSelectCar()">
+          <option value="">— Сначала выберите клиента или впишите авто ниже —</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Режим 2: Новый клиент -->
+    <div id="block-client-new" style="display:none; padding:12px; border:1px solid rgba(255,255,255,0.1); border-radius:12px; margin-bottom:14px;">
+      <div class="form-grid">
+        <div>
+          <label>Тип клиента</label>
+          <select name="new_client_type" id="new-client-type" onchange="toggleKppField()">
+            {% for ct in client_types %}
+            <option value="{{ ct }}">{{ ct }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>ФИО / Наименование ООО или ИП *</label>
+          <input type="text" name="new_client_name" placeholder='ООО "АВТОЛИГА+" или Иванов И.И.'>
+        </div>
+        <div>
+          <label>ИНН (10 цифр ООО / 12 ИП)</label>
+          <input type="text" name="new_client_inn" placeholder="7807375378">
+        </div>
+        <div id="new-kpp-wrap" style="display:none;">
+          <label>КПП (для юрлиц)</label>
+          <input type="text" name="new_client_kpp" placeholder="780501001">
+        </div>
+        <div>
+          <label>Телефон</label>
+          <input type="text" name="new_client_phone" placeholder="+7 (911) 000-00-00">
+        </div>
+        <div>
+          <label>Адрес (юридический / фактический)</label>
+          <input type="text" name="new_client_address" placeholder="г. Санкт-Петербург...">
+        </div>
+      </div>
+    </div>
+
+    <!-- Данные автомобиля и обращения -->
     <div class="form-grid">
       <div>
-        <label>Госномер</label>
-        <input type="text" name="car_number" placeholder="А369КМ778" required>
+        <label>Госномер *</label>
+        <input type="text" name="car_number" id="order-car-number" placeholder="А369КМ778" required>
+      </div>
+      <div>
+        <label>Марка / Модель авто</label>
+        <input type="text" name="car_model" id="order-car-model" placeholder="ГАЗ ГАЗЕЛЬ Next">
+      </div>
+      <div>
+        <label>VIN-номер</label>
+        <input type="text" name="vin" id="order-car-vin" placeholder="XU42824DHM0000559">
+      </div>
+      <div>
+        <label>Пробег (км)</label>
+        <input type="text" name="mileage" placeholder="145 000">
       </div>
       <div>
         <label>Мастер</label>
@@ -49,9 +127,14 @@
       </div>
     </div>
 
+    <div style="margin-bottom: 14px;">
+      <label>Причина обращения / жалобы клиента</label>
+      <input type="text" name="complaint" placeholder="Например: замена топливных форсунок, ТО">
+    </div>
+
     <label style="margin-bottom: 8px;">Работы и запчасти</label>
     <div id="items-container">
-      <div class="item-row">
+      <div class="item-row" style="display:grid; grid-template-columns: 2fr 1.6fr 1fr 1fr 1fr auto; gap:8px; margin-bottom:8px;">
         <input type="text" name="work_name" placeholder="Наименование работы" required>
         <input type="text" name="part_name" placeholder="Запчасть (если есть)">
         <input type="number" step="0.01" name="work_price" placeholder="Работа ₽" value="0">
@@ -79,7 +162,8 @@
   <table>
     <thead>
       <tr>
-        <th>Госномер</th>
+        <th>№ / Авто</th>
+        <th>Клиент</th>
         <th>Мастер и %</th>
         <th>Работы и запчасти</th>
         <th>Статус</th>
@@ -87,13 +171,25 @@
         <th>ЗП мастера</th>
         <th>Счет</th>
         <th>Дата</th>
-        <th>Действие</th>
+        <th>Действие / Печать</th>
       </tr>
     </thead>
     <tbody>
       {% for o in orders %}
       <tr>
-        <td><strong>{{ o.car_number }}</strong></td>
+        <td>
+          <div class="text-muted">ЗН-{{ o.id }}</div>
+          <strong>{{ o.car_number }}</strong>
+          {% if o.car_model %}<div class="text-muted">{{ o.car_model }}</div>{% endif %}
+        </td>
+        <td>
+          {% if o.client %}
+          <div><strong>{{ o.client.name }}</strong></div>
+          <div class="text-muted">{{ o.client.client_type }}{% if o.client.inn %} • ИНН {{ o.client.inn }}{% endif %}</div>
+          {% else %}
+          <span class="text-muted">Без карточки</span>
+          {% endif %}
+        </td>
         <td>
           <div>{{ o.master.name }}</div>
           <form method="post" action="/orders/{{ o.id }}/percent" style="display:flex; gap:4px; margin-top:4px; align-items:center;">
@@ -103,16 +199,16 @@
         </td>
         <td>
           {% for item in o.items %}
-            <div>{{ item.work_name }}{% if item.part_name %} <span class="text-muted">({{ item.part_name }})</span>{% endif %}</div>
+          <div>{{ item.work_name }}{% if item.part_name %} <span class="text-muted">({{ item.part_name }})</span>{% endif %}</div>
           {% endfor %}
         </td>
         <td>
           {% if o.status == 'Оплачено' %}
-            <span class="badge badge-paid">Оплачено</span>
+          <span class="badge badge-paid">Оплачено</span>
           {% elif o.status == 'Ожидает оплаты' %}
-            <span class="badge badge-wait">Ожидает оплаты</span>
+          <span class="badge badge-wait">Ожидает оплаты</span>
           {% else %}
-            <span class="badge badge-work">В работе</span>
+          <span class="badge badge-work">В работе</span>
           {% endif %}
         </td>
         <td>
@@ -123,7 +219,7 @@
         <td>{{ o.payment_account }}</td>
         <td>{{ o.created_date.strftime('%d.%m.%Y') }}</td>
         <td>
-          <form method="post" action="/orders/{{ o.id }}/status" style="display:flex; gap:4px;">
+          <form method="post" action="/orders/{{ o.id }}/status" style="display:flex; gap:4px; margin-bottom:6px;">
             <select name="status" style="width:auto; padding:4px 6px; font-size:12px;">
               {% for st in statuses %}
               <option value="{{ st }}" {% if o.status == st %}selected{% endif %}>{{ st }}</option>
@@ -131,16 +227,77 @@
             </select>
             <button type="submit" class="btn btn-secondary btn-sm">ОК</button>
           </form>
+          <div style="display:flex; gap:4px;">
+            <a href="/orders/{{ o.id }}/print/order" target="_blank" class="btn btn-secondary btn-sm" title="Печать Заказ-наряда">🖨 ЗН</a>
+            <a href="/orders/{{ o.id }}/print/upd" target="_blank" class="btn btn-secondary btn-sm" title="Печать УПД (Статус 2)">🖨 УПД</a>
+          </div>
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="9" style="text-align:center; color:var(--muted); padding:28px;">Заказ-нарядов пока нет — нажми «+ Добавить заказ-наряд»</td></tr>
+      <tr><td colspan="10" style="text-align:center; color:var(--muted); padding:28px;">Заказ-нарядов пока нет — нажми «+ Добавить заказ-наряд»</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 
 <script>
+const CLIENTS_DATA = {{ clients_data | tojson }};
+
+function setClientMode(mode) {
+  document.getElementById('client-mode-input').value = mode;
+  document.getElementById('block-client-existing').style.display = mode === 'existing' ? 'grid' : 'none';
+  document.getElementById('block-client-new').style.display = mode === 'new' ? 'block' : 'none';
+
+  ['existing', 'new', 'none'].forEach(m => {
+    const btn = document.getElementById('mode-btn-' + m);
+    btn.className = m === mode ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+  });
+}
+
+function toggleKppField() {
+  const t = document.getElementById('new-client-type').value;
+  document.getElementById('new-kpp-wrap').style.display = t === 'Юридическое лицо' ? 'block' : 'none';
+}
+
+function filterClientOptions() {
+  const q = (document.getElementById('client-filter-input').value || '').trim().toLowerCase();
+  const sel = document.getElementById('existing-client-select');
+  Array.from(sel.options).forEach((opt, idx) => {
+    if (idx === 0) return;
+    opt.style.display = opt.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+
+function onSelectClient() {
+  const cid = parseInt(document.getElementById('existing-client-select').value || '0', 10);
+  const carSel = document.getElementById('existing-car-select');
+  carSel.innerHTML = '<option value="">+ Новое авто (вписать вручную ниже)</option>';
+  const client = CLIENTS_DATA.find(c => c.id === cid);
+  if (client && client.cars.length) {
+    client.cars.forEach((car, idx) => {
+      const opt = document.createElement('option');
+      opt.value = car.id;
+      opt.textContent = car.number + (car.model ? ' — ' + car.model : '');
+      opt.dataset.number = car.number;
+      opt.dataset.model = car.model;
+      opt.dataset.vin = car.vin;
+      if (idx === 0) opt.selected = true;
+      carSel.appendChild(opt);
+    });
+    onSelectCar();
+  }
+}
+
+function onSelectCar() {
+  const carSel = document.getElementById('existing-car-select');
+  const opt = carSel.options[carSel.selectedIndex];
+  if (opt && opt.value) {
+    document.getElementById('order-car-number').value = opt.dataset.number || '';
+    document.getElementById('order-car-model').value = opt.dataset.model || '';
+    document.getElementById('order-car-vin').value = opt.dataset.vin || '';
+  }
+}
+
 function syncMasterPercent() {
   const select = document.getElementById('master-select');
   const selected = select.options[select.selectedIndex];
@@ -154,6 +311,7 @@ function addItemRow() {
   const container = document.getElementById('items-container');
   const row = document.createElement('div');
   row.className = 'item-row';
+  row.style.cssText = 'display:grid; grid-template-columns: 2fr 1.6fr 1fr 1fr 1fr auto; gap:8px; margin-bottom:8px;';
   row.innerHTML = `
     <input type="text" name="work_name" placeholder="Наименование работы">
     <input type="text" name="part_name" placeholder="Запчасть (если есть)">

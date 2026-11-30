@@ -405,6 +405,9 @@ tbody tr:hover td, tbody tr[style]:hover td {
   <a href="/orders" class="rail-btn" title="Заказ-наряды" data-path="/orders">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
   </a>
+  <a href="/clients" class="rail-btn" title="Клиенты и авто" data-path="/clients">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+  </a>
   <a href="/finance" class="rail-btn" title="Финансы (ДДС)" data-path="/finance">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-6"/></svg>
   </a>
@@ -709,7 +712,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let visible = 0;
     rows.forEach(tr => {
       const cells = tr.querySelectorAll("td");
-      const plateText = normPlate(cells[0] ? cells[0].textContent : "");
+      const plateText = normPlate((cells[0] ? cells[0].textContent : "") + " " + (cells[1] ? cells[1].textContent : ""));
       const rowText = tr.textContent || "";
 
       const matchPlate = !qPlate || plateText.includes(qPlate);
