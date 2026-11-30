@@ -3,8 +3,9 @@ from sqlalchemy import Column, Integer, String, Float, Date, Boolean, ForeignKey
 from sqlalchemy.orm import relationship
 from app.database import Base
 
-ORDER_STATUSES = ["В работе", "Ожидает оплаты", "Оплачено"]
+ORDER_STATUSES = ["В работе", "Ожидает оплаты", "Оплачено", "Отменен"]
 CLIENT_TYPES = ["Физлицо", "ИП", "Юридическое лицо"]
+PART_CATEGORIES = ["Запчасти", "Масла и жидкости", "Фильтры", "Расходники", "Шины и диски", "Прочее"]
 FOUNDER_ACCOUNTS = ["Личные: А. Дубина", "Личные: А. Зайцев"]
 ACCOUNTS = ["Наличные", "Расчетный счет"] + FOUNDER_ACCOUNTS
 
@@ -13,8 +14,8 @@ class Client(Base):
     __tablename__ = "clients"
 
     id = Column(Integer, primary_key=True, index=True)
-    client_type = Column(String, default="Физлицо")  # Физлицо / ИП / Юридическое лицо
-    name = Column(String, nullable=False)  # ФИО или Наименование организации
+    client_type = Column(String, default="Физлицо")
+    name = Column(String, nullable=False)
     inn = Column(String, default="")
     kpp = Column(String, default="")
     ogrn = Column(String, default="")
@@ -46,6 +47,55 @@ class ClientCar(Base):
     color = Column(String, default="")
 
     client = relationship("Client", back_populates="cars")
+
+
+class Part(Base):
+    __tablename__ = "parts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    internal_code = Column(String, default="", index=True)  # Внутренний номер
+    sku = Column(String, default="", index=True)            # Артикул производителя
+    name = Column(String, nullable=False, index=True)
+    category = Column(String, default="Запчасти")
+    unit = Column(String, default="шт")
+    quantity = Column(Float, default=0.0)
+    min_quantity = Column(Float, default=0.0)
+    is_controlled = Column(Boolean, default=False)          # Целенаправленный контроль остатка
+    buy_price = Column(Float, default=0.0)                  # Цена покупки
+    sell_price = Column(Float, default=0.0)                 # Цена продажи
+    last_supply_date = Column(Date, nullable=True)          # Дата последней поставки
+    last_invoice_number = Column(String, default="")        # Номер накладной последней поставки
+    location = Column(String, default="")
+    notes = Column(String, default="")
+
+    movements = relationship("StockMovement", back_populates="part", cascade="all, delete-orphan")
+
+    @property
+    def needs_reorder(self) -> bool:
+        if not self.is_controlled:
+            return False
+        threshold = self.min_quantity if (self.min_quantity or 0.0) > 0 else 1.0
+        return (self.quantity or 0.0) <= threshold
+
+
+class StockMovement(Base):
+    __tablename__ = "stock_movements"
+
+    id = Column(Integer, primary_key=True, index=True)
+    part_id = Column(Integer, ForeignKey("parts.id"), nullable=False)
+    move_date = Column(Date, default=date.today)            # Дата поставки / движения
+    move_type = Column(String, nullable=False)              # Приход / Расход (ЗН) / Списание / Возврат (ЗН)
+    quantity = Column(Float, nullable=False)
+    buy_price = Column(Float, default=0.0)
+    sell_price = Column(Float, default=0.0)
+    payment_method = Column(String, default="")             # Безналичный расчет / Наличные / Личные...
+    invoice_number = Column(String, default="")             # Номер накладной
+    supplier = Column(String, default="")
+    order_id = Column(Integer, ForeignKey("orders.id"), nullable=True)
+    transaction_id = Column(Integer, ForeignKey("transactions.id"), nullable=True)
+    comment = Column(String, default="")
+
+    part = relationship("Part", back_populates="movements")
 
 
 class Master(Base):
@@ -84,6 +134,7 @@ class Order(Base):
     payment_account = Column(String, default="Расчетный счет")
     paid_date = Column(Date, nullable=True)
     comment = Column(String, default="")
+    stock_deducted = Column(Boolean, default=False)
 
     client = relationship("Client", back_populates="orders")
     car = relationship("ClientCar")
@@ -92,15 +143,27 @@ class Order(Base):
 
     @property
     def work_total(self) -> float:
-        return round(sum(i.work_price for i in self.items), 2)
+        return round(sum((i.work_price or 0.0) * (i.work_qty or 1.0) for i in self.items), 2)
 
     @property
     def parts_buy_total(self) -> float:
-        return round(sum(i.part_buy_price for i in self.items), 2)
+        return round(
+            sum(
+                0.0 if getattr(i, "is_client_part", False) else (i.part_buy_price or 0.0) * (i.part_qty or 1.0)
+                for i in self.items
+            ),
+            2,
+        )
 
     @property
     def parts_sell_total(self) -> float:
-        return round(sum(i.part_sell_price for i in self.items), 2)
+        return round(
+            sum(
+                0.0 if getattr(i, "is_client_part", False) else (i.part_sell_price or 0.0) * (i.part_qty or 1.0)
+                for i in self.items
+            ),
+            2,
+        )
 
     @property
     def parts_margin(self) -> float:
@@ -121,13 +184,18 @@ class OrderItem(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     order_id = Column(Integer, ForeignKey("orders.id"), nullable=False)
+    part_id = Column(Integer, ForeignKey("parts.id"), nullable=True)
     work_name = Column(String, default="")
-    part_name = Column(String, default="")
+    work_qty = Column(Float, default=1.0)
     work_price = Column(Float, default=0.0)
+    part_name = Column(String, default="")
+    part_qty = Column(Float, default=1.0)
     part_buy_price = Column(Float, default=0.0)
     part_sell_price = Column(Float, default=0.0)
+    is_client_part = Column(Boolean, default=False)
 
     order = relationship("Order", back_populates="items")
+    part = relationship("Part")
 
 
 class Transaction(Base):
@@ -136,7 +204,7 @@ class Transaction(Base):
     id = Column(Integer, primary_key=True, index=True)
     tx_date = Column(Date, default=date.today)
     account = Column(String, nullable=False)
-    tx_type = Column(String, nullable=False)  # Приход / Расход
+    tx_type = Column(String, nullable=False)
     amount = Column(Float, nullable=False)
     category = Column(String, default="Прочее")
     description = Column(String, default="")
@@ -150,7 +218,7 @@ class MasterOperation(Base):
     id = Column(Integer, primary_key=True, index=True)
     master_id = Column(Integer, ForeignKey("masters.id"), nullable=False)
     op_date = Column(Date, default=date.today, nullable=False)
-    op_type = Column(String, nullable=False)  # Выплата ЗП / Аванс / Премия / Удержание
+    op_type = Column(String, nullable=False)
     amount = Column(Float, nullable=False)
     account = Column(String, default="")
     comment = Column(String, default="")
@@ -165,4 +233,4 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     username = Column(String, unique=True, nullable=False, index=True)
     password_hash = Column(String, nullable=False)
-    role = Column(String, default="viewer")  # admin / viewer
+    role = Column(String, default="viewer")

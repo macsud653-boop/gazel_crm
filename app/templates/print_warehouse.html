@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Остатки склада — {{ title_suffix }} ({{ today_str }})</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #000; margin: 0; padding: 20px; background: #f3f4f6; font-size: 11px; }
+    .top-bar { max-width: 980px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .btn { padding: 7px 14px; border: 1px solid #ccc; background: #fff; border-radius: 6px; cursor: pointer; text-decoration: none; color: #000; font-size: 12px; }
+    .btn-primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .sheet { max-width: 980px; margin: 0 auto; background: #fff; padding: 24px 28px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .head { display: flex; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    th, td { border: 1px solid #000; padding: 5px 6px; }
+    th { background: #f3f4f6; text-align: center; font-weight: bold; }
+    .num { text-align: right; white-space: nowrap; }
+    .center { text-align: center; }
+    .fact-box { width: 75px; background: #fafafa; }
+    .signs { display: flex; justify-content: space-between; margin-top: 24px; font-size: 12px; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .top-bar { display: none; }
+      .sheet { box-shadow: none; padding: 0; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <a href="/warehouse" class="btn">← На склад</a>
+      <a href="/warehouse/print?mode=all" class="btn">Все позиции</a>
+      <a href="/warehouse/print?mode=in_stock" class="btn">В наличии</a>
+      <a href="/warehouse/print?mode=controlled" class="btn">★ На контроле</a>
+      <a href="/warehouse/print?mode=reorder" class="btn">⚠ К заказу</a>
+    </div>
+    <button class="btn btn-primary" onclick="window.print()">Печать ведомости / PDF</button>
+  </div>
+
+  <div class="sheet">
+    <div class="head">
+      <div>
+        <h1>Инвентаризационная ведомость остатков склада</h1>
+        <div>Фильтр: <strong>{{ title_suffix }}</strong> • ИП Зайцев А. В. (ГазельСервисСпб)</div>
+      </div>
+      <div style="text-align:right;">
+        Дата печати: <strong>{{ today_str }}</strong><br>
+        Позиций в списке: <strong>{{ parts|length }}</strong>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:30px;">№</th>
+          <th style="width:75px;">Внутр. №</th>
+          <th style="width:110px;">Артикул произв.</th>
+          <th>Наименование запчасти</th>
+          <th style="width:55px;">Полка</th>
+          <th style="width:65px;">Учёт</th>
+          <th style="width:80px;">Факт (пересчёт)</th>
+          <th style="width:75px;">Закупка ₽</th>
+          <th style="width:75px;">Продажа ₽</th>
+          <th style="width:110px;">Поставка / Накл.</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in parts %}
+        <tr>
+          <td class="center">{{ loop.index }}</td>
+          <td class="center"><strong>{{ p.internal_code or '—' }}</strong></td>
+          <td>{{ p.sku or '—' }}</td>
+          <td>{% if p.is_controlled %}★ {% endif %}{{ p.name }}</td>
+          <td class="center">{{ p.location or '' }}</td>
+          <td class="num"><strong>{{ p.quantity|qty }} {{ p.unit }}</strong></td>
+          <td class="fact-box"></td>
+          <td class="num">{{ p.buy_price|num }}</td>
+          <td class="num">{{ p.sell_price|num }}</td>
+          <td>
+            {{ p.last_supply_date.strftime('%d.%m.%Y') if p.last_supply_date else '' }}
+            {% if p.last_invoice_number %}<br><small>№ {{ p.last_invoice_number }}</small>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="signs">
+      <div>Пересчёт выполнил: ________________________ / __________________ /</div>
+      <div>Проверил: ________________________ / __________________ /</div>
+    </div>
+  </div>
+</body>
+</html>

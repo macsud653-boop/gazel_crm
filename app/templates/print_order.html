@@ -114,22 +114,31 @@
         {% set ns = namespace(idx=1) %}
         {% for item in order.items %}
           {% if item.work_name %}
+          {% set wqty = item.work_qty or 1.0 %}
           <tr>
             <td class="center">{{ ns.idx }}</td>
             <td>{{ item.work_name }}</td>
-            <td class="center">1</td>
+            <td class="center">{{ wqty|qty }}</td>
             <td class="num">{{ item.work_price|num }}</td>
-            <td class="num">{{ item.work_price|num }}</td>
+            <td class="num">{{ (item.work_price * wqty)|num }}</td>
           </tr>
           {% set ns.idx = ns.idx + 1 %}
           {% endif %}
           {% if item.part_name %}
+          {% set pqty = item.part_qty or 1.0 %}
           <tr>
             <td class="center">{{ ns.idx }}</td>
-            <td>{{ item.part_name }} (запчасть)</td>
-            <td class="center">1</td>
-            <td class="num">{{ item.part_sell_price|num }}</td>
-            <td class="num">{{ item.part_sell_price|num }}</td>
+            <td>
+              {{ item.part_name }}
+              {% if item.is_client_part %}
+                <strong>(Запчасть клиента)</strong>
+              {% elif item.part and item.part.sku %}
+                (арт. {{ item.part.sku }})
+              {% endif %}
+            </td>
+            <td class="center">{{ pqty|qty }}</td>
+            <td class="num">{{ (0.0 if item.is_client_part else item.part_sell_price)|num }}</td>
+            <td class="num">{{ (0.0 if item.is_client_part else (item.part_sell_price * pqty))|num }}</td>
           </tr>
           {% set ns.idx = ns.idx + 1 %}
           {% endif %}

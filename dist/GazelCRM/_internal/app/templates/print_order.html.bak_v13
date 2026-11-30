@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Заказ-наряд № ЗН-{{ order.id }} от {{ order.created_date.strftime('%d.%m.%Y') }}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #000; margin: 0; padding: 20px; background: #f3f4f6; font-size: 12px; }
+    .top-bar { max-width: 820px; margin: 0 auto 14px; display: flex; justify-content: space-between; }
+    .btn { padding: 8px 16px; border: 1px solid #ccc; background: #fff; border-radius: 6px; cursor: pointer; text-decoration: none; color: #000; font-size: 13px; }
+    .btn-primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .sheet { max-width: 820px; margin: 0 auto; background: #fff; padding: 28px 32px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .exec-head { text-align: center; border-bottom: 1px solid #000; padding-bottom: 8px; margin-bottom: 14px; }
+    .exec-head strong { font-size: 13px; }
+    .dates { text-align: right; font-size: 11px; margin-bottom: 6px; }
+    h1 { font-size: 18px; margin: 0 0 12px; border-bottom: 2px solid #000; padding-bottom: 4px; }
+    .info-grid { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    .info-grid td { padding: 3px 6px; vertical-align: top; }
+    .lbl { font-weight: bold; width: 130px; }
+    h3 { font-size: 13px; text-align: center; margin: 14px 0 6px; }
+    table.items { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    table.items th, table.items td { border: 1px solid #000; padding: 5px 7px; }
+    table.items th { background: #f3f4f6; text-align: center; font-weight: bold; }
+    .num { text-align: right; white-space: nowrap; }
+    .center { text-align: center; }
+    .totals { margin: 14px 0; font-size: 13px; }
+    .totals div { margin-bottom: 4px; }
+    .warranty { font-size: 10px; line-height: 1.4; margin-top: 18px; border-top: 1px solid #ccc; padding-top: 10px; }
+    .signs { margin-top: 26px; display: flex; justify-content: space-between; font-size: 12px; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .top-bar { display: none; }
+      .sheet { box-shadow: none; padding: 0; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <a href="/orders" class="btn">← Назад к заказ-нарядам</a>
+    <button class="btn btn-primary" onclick="window.print()">Печать / Сохранить в PDF</button>
+  </div>
+
+  <div class="sheet">
+    <div class="exec-head">
+      <strong>ИП Зайцев Александр Викторович, ИНН 781641877732</strong><br>
+      190000, г. Санкт-Петербург (Новосаратовка, Рабочая ул., 4 ст3)
+    </div>
+
+    <div class="dates">
+      Принят: {{ order.created_date.strftime('%d.%m.%Y') }}<br>
+      Закрыт: {{ (order.paid_date or order.created_date).strftime('%d.%m.%Y') }}
+    </div>
+
+    <h1>Заказ-наряд № ЗН-{{ order.id }}</h1>
+
+    <table class="info-grid">
+      <tr>
+        <td class="lbl">Заказчик:</td>
+        <td colspan="3">
+          {% if order.client %}
+            <strong>{{ order.client.name }}</strong>{% if order.client.inn %}, ИНН {{ order.client.inn }}{% endif %}{% if order.client.kpp %}, КПП {{ order.client.kpp }}{% endif %}
+          {% else %}
+            Частное лицо
+          {% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td class="lbl">Адрес, тел.:</td>
+        <td colspan="3">
+          {% if order.client %}{{ order.client.address }} {{ order.client.phone }}{% else %}—{% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td class="lbl">Модель:</td>
+        <td>{{ order.car_model or 'ГАЗ Газель' }}</td>
+        <td class="lbl">Год выпуска:</td>
+        <td>{{ order.car.year if order.car else '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">VIN-номер:</td>
+        <td>{{ order.vin or '—' }}</td>
+        <td class="lbl">Цвет:</td>
+        <td>{{ order.car.color if order.car else '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Гос.номер:</td>
+        <td><strong>{{ order.car_number }}</strong></td>
+        <td class="lbl">Пробег:</td>
+        <td>{{ order.mileage or '—' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Плательщик:</td>
+        <td colspan="3">{{ order.client.name if order.client else 'Частное лицо' }}</td>
+      </tr>
+      {% if order.complaint %}
+      <tr>
+        <td class="lbl">Причина обращения:</td>
+        <td colspan="3">{{ order.complaint }}</td>
+      </tr>
+      {% endif %}
+    </table>
+
+    <h3>Выполненные работы и установленные запчасти</h3>
+    <table class="items">
+      <thead>
+        <tr>
+          <th style="width:36px;">№</th>
+          <th>Наименование</th>
+          <th style="width:55px;">Кол-во</th>
+          <th style="width:95px;">Цена</th>
+          <th style="width:95px;">Сумма</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% set ns = namespace(idx=1) %}
+        {% for item in order.items %}
+          {% if item.work_name %}
+          <tr>
+            <td class="center">{{ ns.idx }}</td>
+            <td>{{ item.work_name }}</td>
+            <td class="center">1</td>
+            <td class="num">{{ item.work_price|num }}</td>
+            <td class="num">{{ item.work_price|num }}</td>
+          </tr>
+          {% set ns.idx = ns.idx + 1 %}
+          {% endif %}
+          {% if item.part_name %}
+          {% set pqty = item.part_qty or 1.0 %}
+          <tr>
+            <td class="center">{{ ns.idx }}</td>
+            <td>{{ item.part_name }}{% if item.part and item.part.sku %} (арт. {{ item.part.sku }}){% endif %}</td>
+            <td class="center">{{ pqty|qty }}</td>
+            <td class="num">{{ item.part_sell_price|num }}</td>
+            <td class="num">{{ (item.part_sell_price * pqty)|num }}</td>
+          </tr>
+          {% set ns.idx = ns.idx + 1 %}
+          {% endif %}
+        {% endfor %}
+        {% if order.discount_percent > 0 %}
+        <tr>
+          <td colspan="4" class="num">Скидка на работы ({{ order.discount_percent|int }}%):</td>
+          <td class="num">-{{ (order.work_total * order.discount_percent / 100.0)|num }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td colspan="4" class="num"><strong>Итого:</strong></td>
+          <td class="num"><strong>{{ order.client_total|num }}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div><strong>Сумма документа: &nbsp;&nbsp; {{ order.client_total|num }} руб. (Без НДС)</strong></div>
+      <div><strong>Задолженность: &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; {{ (0.0 if order.status == 'Оплачено' else order.client_total)|num }} руб.</strong></div>
+    </div>
+
+    <div class="warranty">
+      Исполнитель несет гарантийные обязательства при условии соблюдения потребителем правил эксплуатации и рекомендаций исполнителя по использованию результатов работы (услуги).<br><br>
+      Претензий по комплектности не имею. С рекомендациями по использованию результатов работ ознакомлен.
+    </div>
+
+    <div class="signs">
+      <div>Заказчик ___________________________</div>
+      <div>Мастер-приемщик: <u>Зайцев Александр Викторович</u></div>
+    </div>
+  </div>
+</body>
+</html>

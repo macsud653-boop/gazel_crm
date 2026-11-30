@@ -92,34 +92,38 @@
         {% set ns = namespace(idx=1) %}
         {% for item in order.items %}
           {% if item.work_name %}
+          {% set wqty = item.work_qty or 1.0 %}
+          {% set wsum = item.work_price * wqty %}
           <tr>
             <td class="center">{{ ns.idx }}</td>
             <td>{{ item.work_name }}</td>
             <td class="center">—</td>
             <td class="center">усл</td>
-            <td class="num">1</td>
+            <td class="num">{{ wqty|qty }}</td>
             <td class="num">{{ item.work_price|num }}</td>
-            <td class="num">{{ item.work_price|num }}</td>
+            <td class="num">{{ wsum|num }}</td>
             <td class="center">без акциза</td>
             <td class="center">Без НДС</td>
             <td class="center">Без НДС</td>
-            <td class="num">{{ item.work_price|num }}</td>
+            <td class="num">{{ wsum|num }}</td>
           </tr>
           {% set ns.idx = ns.idx + 1 %}
           {% endif %}
-          {% if item.part_name %}
+          {% if item.part_name and not item.is_client_part %}
+          {% set pqty = item.part_qty or 1.0 %}
+          {% set psum = item.part_sell_price * pqty %}
           <tr>
             <td class="center">{{ ns.idx }}</td>
-            <td>{{ item.part_name }}</td>
+            <td>{{ item.part_name }}{% if item.part and item.part.sku %} ({{ item.part.sku }}){% endif %}</td>
             <td class="center">—</td>
-            <td class="center">шт</td>
-            <td class="num">1</td>
+            <td class="center">{{ item.part.unit if item.part else 'шт' }}</td>
+            <td class="num">{{ pqty|qty }}</td>
             <td class="num">{{ item.part_sell_price|num }}</td>
-            <td class="num">{{ item.part_sell_price|num }}</td>
+            <td class="num">{{ psum|num }}</td>
             <td class="center">без акциза</td>
             <td class="center">Без НДС</td>
             <td class="center">Без НДС</td>
-            <td class="num">{{ item.part_sell_price|num }}</td>
+            <td class="num">{{ psum|num }}</td>
           </tr>
           {% set ns.idx = ns.idx + 1 %}
           {% endif %}

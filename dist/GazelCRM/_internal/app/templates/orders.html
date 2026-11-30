@@ -1,5 +1,113 @@
 {% extends "base.html" %}
 {% block content %}
+<style>
+  .order-section-box {
+    padding: 14px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 14px;
+    background: rgba(5, 9, 15, 0.34);
+    margin-bottom: 14px;
+  }
+  .order-section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .order-section-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f8fafc;
+    letter-spacing: 0.02em;
+  }
+  .bulk-markup-bar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .work-grid-head, .work-row {
+    display: grid;
+    grid-template-columns: 2.6fr 1fr 0.75fr 1fr 36px;
+    gap: 8px;
+    align-items: center;
+  }
+  .part-grid-head, .part-row {
+    display: grid;
+    grid-template-columns: 1.15fr 2fr 0.55fr 0.8fr 0.65fr 0.85fr 0.9fr 36px;
+    gap: 8px;
+    align-items: center;
+  }
+  .col-subhead {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    padding: 0 2px;
+  }
+  .work-row, .part-row {
+    margin-bottom: 8px;
+  }
+  .row-sum-box {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    font-weight: 700;
+    font-size: 13px;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: #e2e8f0;
+  }
+  .row-sum-client {
+    background: rgba(56, 189, 248, 0.12);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: #7dd3fc;
+    font-size: 11.5px;
+    text-align: center;
+  }
+  .input-locked {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .order-live-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 13px 16px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(56, 189, 248, 0.10));
+    border: 1px solid rgba(251, 191, 36, 0.32);
+    margin: 14px 0;
+  }
+  .summary-pills {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  .summary-grand {
+    font-size: 18px;
+    font-weight: 800;
+    color: #fbbf24;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 980px) {
+    .work-grid-head, .part-grid-head { display: none; }
+    .work-row, .part-row { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+
 <div class="header">
   <h1>Заказ-наряды</h1>
   <button class="btn btn-primary" onclick="document.getElementById('new-order-card').style.display='block'">
@@ -10,10 +118,93 @@
 <div id="new-order-card" class="card" style="display: none;">
   <h3 style="margin-bottom: 14px;">Новый заказ-наряд</h3>
   <form method="post" action="/orders/create">
+    <input type="hidden" name="client_mode" id="client-mode-input" value="existing">
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+      <button type="button" class="btn btn-primary btn-sm" id="mode-btn-existing" onclick="setClientMode('existing')">Клиент из базы</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="mode-btn-new" onclick="setClientMode('new')">+ Новый клиент (Физлицо / ИП / ООО)</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="mode-btn-none" onclick="setClientMode('none')">Быстрый заказ без клиента</button>
+    </div>
+
+    <!-- Режим 1: Выбор из базы -->
+    <div id="block-client-existing" class="form-grid" style="padding:12px; border:1px solid rgba(255,255,255,0.1); border-radius:12px; margin-bottom:14px;">
+      <div>
+        <label>Быстрый фильтр клиента (имя / ИНН)</label>
+        <input type="text" id="client-filter-input" placeholder="Начните вводить название или ИНН..." oninput="filterClientOptions()">
+      </div>
+      <div>
+        <label>Клиент из базы</label>
+        <select name="client_id" id="existing-client-select" onchange="onSelectClient()">
+          <option value="">— Выберите клиента —</option>
+          {% for c in clients %}
+          <option value="{{ c.id }}">{{ c.name }} ({{ c.client_type }}{% if c.inn %}, ИНН {{ c.inn }}{% endif %})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Автомобиль клиента</label>
+        <select name="car_select_id" id="existing-car-select" onchange="onSelectCar()">
+          <option value="">— Сначала выберите клиента или впишите авто ниже —</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Режим 2: Новый клиент -->
+    <div id="block-client-new" style="display:none; padding:12px; border:1px solid rgba(255,255,255,0.1); border-radius:12px; margin-bottom:14px;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+        <input type="text" id="order-inn-search" placeholder="Введите ИНН для автозаполнения..." style="max-width:240px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); fillOrderClientByInn();}">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-fill-order-inn" onclick="fillOrderClientByInn()">🔍 Заполнить по ИНН</button>
+        <span id="order-inn-status" style="font-size:12px; color:var(--text-muted);"></span>
+      </div>
+      <div class="form-grid">
+        <div>
+          <label>Тип клиента</label>
+          <select name="new_client_type" id="new-client-type" onchange="toggleKppField()">
+            {% for ct in client_types %}
+            <option value="{{ ct }}">{{ ct }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>ФИО / Наименование ООО или ИП *</label>
+          <input type="text" name="new_client_name" id="new-client-name" placeholder='ООО "АВТОЛИГА+" или Иванов И.И.'>
+        </div>
+        <div>
+          <label>ИНН (10 цифр ООО / 12 ИП)</label>
+          <input type="text" name="new_client_inn" id="new-client-inn" placeholder="7807375378">
+        </div>
+        <div id="new-kpp-wrap" style="display:none;">
+          <label>КПП (для юрлиц)</label>
+          <input type="text" name="new_client_kpp" id="new-client-kpp" placeholder="780501001">
+        </div>
+        <div>
+          <label>Телефон</label>
+          <input type="text" name="new_client_phone" id="new-client-phone" placeholder="+7 (911) 000-00-00">
+        </div>
+        <div>
+          <label>Адрес (юридический / фактический)</label>
+          <input type="text" name="new_client_address" id="new-client-address" placeholder="г. Санкт-Петербург...">
+        </div>
+      </div>
+    </div>
+
+    <!-- Данные автомобиля и обращения -->
     <div class="form-grid">
       <div>
-        <label>Госномер</label>
-        <input type="text" name="car_number" placeholder="А369КМ778" required>
+        <label>Госномер *</label>
+        <input type="text" name="car_number" id="order-car-number" placeholder="А369КМ778" required>
+      </div>
+      <div>
+        <label>Марка / Модель авто</label>
+        <input type="text" name="car_model" id="order-car-model" placeholder="ГАЗ ГАЗЕЛЬ Next">
+      </div>
+      <div>
+        <label>VIN-номер</label>
+        <input type="text" name="vin" id="order-car-vin" placeholder="XU42824DHM0000559">
+      </div>
+      <div>
+        <label>Пробег (км)</label>
+        <input type="text" name="mileage" placeholder="145 000">
       </div>
       <div>
         <label>Мастер</label>
@@ -25,11 +216,11 @@
       </div>
       <div>
         <label>Процент мастера (%)</label>
-        <input type="number" step="0.5" min="0" max="100" name="master_percent" id="master-percent-input" value="{{ masters[0].default_percent if masters else 40 }}">
+        <input type="number" step="0.5" min="0" max="100" name="master_percent" id="master-percent-input" value="{{ masters[0].default_percent if masters else 40 }}" oninput="recalcOrderTotals()">
       </div>
       <div>
         <label>Скидка на работы (%)</label>
-        <input type="number" step="1" name="discount_percent" value="0">
+        <input type="number" step="1" min="0" max="100" name="discount_percent" id="discount-percent-input" value="0" oninput="recalcOrderTotals()">
       </div>
       <div>
         <label>Статус</label>
@@ -49,20 +240,109 @@
       </div>
     </div>
 
-    <label style="margin-bottom: 8px;">Работы и запчасти</label>
-    <div id="items-container">
-      <div class="item-row">
-        <input type="text" name="work_name" placeholder="Наименование работы" required>
-        <input type="text" name="part_name" placeholder="Запчасть (если есть)">
-        <input type="number" step="0.01" name="work_price" placeholder="Работа ₽" value="0">
-        <input type="number" step="0.01" name="part_buy_price" placeholder="Закупка ₽" value="0">
-        <input type="number" step="0.01" name="part_sell_price" placeholder="Продажа ₽" value="0">
-        <button type="button" class="btn btn-secondary btn-sm" onclick="addItemRow()">+</button>
+    <div style="margin-bottom: 14px;">
+      <label>Причина обращения / жалобы клиента</label>
+      <input type="text" name="complaint" placeholder="Например: замена сайлентблоков, форсунок, ТО">
+    </div>
+
+    <!-- БЛОК 1: РАБОТЫ С УМНОЖЕНИЕМ -->
+    <div class="order-section-box">
+      <div class="order-section-head">
+        <div class="order-section-title">🔧 Выполненные работы (Цена × Кол-во раз)</div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="addWorkRow()">+ Добавить работу</button>
+      </div>
+
+      <div class="work-grid-head col-subhead">
+        <div>Наименование работы</div>
+        <div>Стоимость за 1 ед. (₽)</div>
+        <div>Кол-во (раз)</div>
+        <div style="text-align:right;">Сумма работы</div>
+        <div></div>
+      </div>
+
+      <div id="works-container">
+        <div class="work-row">
+          <input type="text" name="work_name" placeholder="Например: Замена сайлентблоков">
+          <input type="number" step="0.01" min="0" name="work_price" class="work-price-input" placeholder="400" oninput="recalcOrderTotals()">
+          <input type="number" step="0.5" min="0.5" name="work_qty" class="work-qty-input" value="1" placeholder="1" oninput="recalcOrderTotals()">
+          <div class="row-sum-box work-row-sum">0 ₽</div>
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:6px 0;" onclick="addWorkRow()" title="Добавить работу">+</button>
+        </div>
       </div>
     </div>
 
-    <div style="margin-top: 14px; display: flex; gap: 10px;">
-      <button type="submit" class="btn btn-primary">Сохранить заказ</button>
+    <!-- БЛОК 2: ЗАПЧАСТИ С МАССОВОЙ И РУЧНОЙ НАЦЕНКОЙ -->
+    <div class="order-section-box">
+      <div class="order-section-head">
+        <div class="order-section-title">📦 Запчасти и материалы (Склад / Запчасти клиента / Вручную)</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="text" id="wh-quick-filter" placeholder="Фильтр склада (название, артикул)..." style="width:220px; padding:5px 10px; font-size:12px;" oninput="filterWarehouseSelects()">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="addPartRow('warehouse')">+ Со склада</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="addPartRow('manual')">+ Вручную</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="addPartRow('client')" style="border-color:rgba(56,189,248,0.45); color:#7dd3fc;">+ Запчасть клиента</button>
+        </div>
+      </div>
+
+      <div class="bulk-markup-bar">
+        <span style="font-size:12px; color:var(--text-muted); font-weight:600;">Наценка на запчасти в заказе:</span>
+        <input type="number" step="0.5" id="bulk-markup-input" placeholder="%" style="width:82px; padding:5px 8px; font-size:12px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); applyBulkMarkup();}">
+        <button type="button" class="btn btn-primary btn-sm" onclick="applyBulkMarkup()">Применить ко всем</button>
+        <span class="text-muted" style="font-size:11.5px;">(По умолчанию не применяется; любую позицию можно изменить вручную)</span>
+      </div>
+
+      <div class="part-grid-head col-subhead">
+        <div>Источник</div>
+        <div>Запчасть</div>
+        <div>Кол-во</div>
+        <div>Закупка (₽)</div>
+        <div>Наценка %</div>
+        <div>Продажа (₽)</div>
+        <div style="text-align:right;">Сумма</div>
+        <div></div>
+      </div>
+
+      <div id="parts-container">
+        <div class="part-row">
+          <select name="part_source" class="part-source-select" onchange="onPartSourceChange(this)">
+            <option value="warehouse">Со склада</option>
+            <option value="client">Запчасть клиента</option>
+            <option value="manual">Вручную / заказ</option>
+          </select>
+          <div>
+            <select name="part_id" class="wh-part-select" onchange="onSelectWarehousePart(this)">
+              <option value="">— Выберите со склада —</option>
+              {% for p in parts %}
+              <option value="{{ p.id }}" data-name="{{ p.name }}" data-buy="{{ p.buy_price }}" data-sell="{{ p.sell_price }}">
+                [{{ p.internal_code or '—' }} | {{ p.sku or '—' }}] {{ p.name }} (ост: {{ p.quantity|qty }} {{ p.unit }})
+              </option>
+              {% endfor %}
+            </select>
+            <input type="text" name="part_name" class="part-name-input" placeholder="Название запчасти" style="display:none;">
+          </div>
+          <input type="number" step="0.5" min="0.5" name="part_qty" class="part-qty-input" value="1" oninput="recalcOrderTotals()">
+          <input type="number" step="0.01" min="0" name="part_buy_price" class="part-buy-input" placeholder="0" oninput="onBuyPriceInput(this)">
+          <input type="number" step="0.5" class="part-markup-input" placeholder="%" title="Наценка на эту позицию (%)" oninput="onRowMarkupInput(this)">
+          <input type="number" step="0.01" min="0" name="part_sell_price" class="part-sell-input" placeholder="0" oninput="onSellPriceInput(this)">
+          <div class="row-sum-box part-row-sum">0 ₽</div>
+          <button type="button" class="btn btn-danger btn-sm" style="padding:6px 0;" onclick="removePartRow(this)" title="Удалить строку">×</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ЖИВОЙ ИТОГ И ЭКОНОМИКА ЗАКАЗА -->
+    <div class="order-live-summary">
+      <div class="summary-pills">
+        <div>Работы: <strong id="live-works-total">0 ₽</strong></div>
+        <div>Запчасти: <strong id="live-parts-total">0 ₽</strong></div>
+        <div class="text-muted">Маржа запчастей: <strong id="live-parts-margin" style="color:#6ee7b7;">0 ₽</strong></div>
+        <div class="text-muted">ЗП мастера: <strong id="live-master-salary" style="color:#e2e8f0;">0 ₽</strong></div>
+        <div class="text-muted">Прибыль сервиса: <strong id="live-net-profit" style="color:#6ee7b7;">0 ₽</strong></div>
+      </div>
+      <div class="summary-grand">Итого: <span id="live-grand-total">0 ₽</span></div>
+    </div>
+
+    <div style="display: flex; gap: 10px;">
+      <button type="submit" class="btn btn-amber">Сохранить заказ</button>
       <button type="button" class="btn btn-secondary" onclick="document.getElementById('new-order-card').style.display='none'">Отмена</button>
     </div>
   </form>
@@ -75,11 +355,12 @@
   {% endfor %}
 </div>
 
-<div class="card" style="padding: 0; overflow: hidden;">
+<div class="card" style="padding: 0; overflow-x: auto;">
   <table>
     <thead>
       <tr>
-        <th>Госномер</th>
+        <th>№ / Авто</th>
+        <th>Клиент</th>
         <th>Мастер и %</th>
         <th>Работы и запчасти</th>
         <th>Статус</th>
@@ -87,13 +368,25 @@
         <th>ЗП мастера</th>
         <th>Счет</th>
         <th>Дата</th>
-        <th>Действие</th>
+        <th>Действие / Печать</th>
       </tr>
     </thead>
     <tbody>
       {% for o in orders %}
       <tr>
-        <td><strong>{{ o.car_number }}</strong></td>
+        <td>
+          <div class="text-muted">ЗН-{{ o.id }}</div>
+          <strong>{{ o.car_number }}</strong>
+          {% if o.car_model %}<div class="text-muted">{{ o.car_model }}</div>{% endif %}
+        </td>
+        <td>
+          {% if o.client %}
+          <div><strong>{{ o.client.name }}</strong></div>
+          <div class="text-muted">{{ o.client.client_type }}{% if o.client.inn %} • ИНН {{ o.client.inn }}{% endif %}</div>
+          {% else %}
+          <span class="text-muted">Без карточки</span>
+          {% endif %}
+        </td>
         <td>
           <div>{{ o.master.name }}</div>
           <form method="post" action="/orders/{{ o.id }}/percent" style="display:flex; gap:4px; margin-top:4px; align-items:center;">
@@ -103,16 +396,35 @@
         </td>
         <td>
           {% for item in o.items %}
-            <div>{{ item.work_name }}{% if item.part_name %} <span class="text-muted">({{ item.part_name }})</span>{% endif %}</div>
+            {% if item.work_name %}
+            <div>
+              {{ item.work_name }}
+              {% if (item.work_qty or 1) != 1 %}
+              <span class="text-muted">({{ item.work_price|qty }} × {{ item.work_qty|qty }})</span>
+              {% endif %}
+            </div>
+            {% endif %}
+            {% if item.part_name %}
+            <div class="text-muted">
+              • {{ item.part_name }}{% if (item.part_qty or 1) != 1 %} × {{ item.part_qty|qty }}{% endif %}
+              {% if item.is_client_part %}
+                <span style="color:#7dd3fc;">(запчасть клиента)</span>
+              {% elif item.part_id %}
+                <span>(склад)</span>
+              {% endif %}
+            </div>
+            {% endif %}
           {% endfor %}
         </td>
         <td>
           {% if o.status == 'Оплачено' %}
-            <span class="badge badge-paid">Оплачено</span>
+          <span class="badge badge-paid">Оплачено</span>
           {% elif o.status == 'Ожидает оплаты' %}
-            <span class="badge badge-wait">Ожидает оплаты</span>
+          <span class="badge badge-wait">Ожидает оплаты</span>
+          {% elif o.status == 'Отменен' %}
+          <span class="badge" style="opacity:0.65;">Отменён</span>
           {% else %}
-            <span class="badge badge-work">В работе</span>
+          <span class="badge badge-work">В работе</span>
           {% endif %}
         </td>
         <td>
@@ -123,7 +435,7 @@
         <td>{{ o.payment_account }}</td>
         <td>{{ o.created_date.strftime('%d.%m.%Y') }}</td>
         <td>
-          <form method="post" action="/orders/{{ o.id }}/status" style="display:flex; gap:4px;">
+          <form method="post" action="/orders/{{ o.id }}/status" style="display:flex; gap:4px; margin-bottom:6px;">
             <select name="status" style="width:auto; padding:4px 6px; font-size:12px;">
               {% for st in statuses %}
               <option value="{{ st }}" {% if o.status == st %}selected{% endif %}>{{ st }}</option>
@@ -131,16 +443,121 @@
             </select>
             <button type="submit" class="btn btn-secondary btn-sm">ОК</button>
           </form>
+          <div style="display:flex; gap:4px;">
+            <a href="/orders/{{ o.id }}/print/order" target="_blank" class="btn btn-secondary btn-sm" title="Печать Заказ-наряда">🖨 ЗН</a>
+            <a href="/orders/{{ o.id }}/print/upd" target="_blank" class="btn btn-secondary btn-sm" title="Печать УПД (Статус 2)">🖨 УПД</a>
+          </div>
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="9" style="text-align:center; color:var(--muted); padding:28px;">Заказ-нарядов пока нет — нажми «+ Добавить заказ-наряд»</td></tr>
+      <tr><td colspan="10" style="text-align:center; color:var(--muted); padding:28px;">Заказ-нарядов пока нет — нажми «+ Добавить заказ-наряд»</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 
 <script>
+const CLIENTS_DATA = {{ clients_data | tojson }};
+const PARTS_DATA = {{ parts_data | tojson }};
+
+function fmtRubSimple(val) {
+  return (val || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+}
+
+function setClientMode(mode) {
+  document.getElementById('client-mode-input').value = mode;
+  document.getElementById('block-client-existing').style.display = mode === 'existing' ? 'grid' : 'none';
+  document.getElementById('block-client-new').style.display = mode === 'new' ? 'block' : 'none';
+
+  ['existing', 'new', 'none'].forEach(m => {
+    const btn = document.getElementById('mode-btn-' + m);
+    btn.className = m === mode ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+  });
+}
+
+function toggleKppField() {
+  const t = document.getElementById('new-client-type').value;
+  document.getElementById('new-kpp-wrap').style.display = t === 'Юридическое лицо' ? 'block' : 'none';
+}
+
+async function fillOrderClientByInn() {
+  const searchVal = (document.getElementById('order-inn-search').value || document.getElementById('new-client-inn').value || '').trim();
+  const statusEl = document.getElementById('order-inn-status');
+  const btn = document.getElementById('btn-fill-order-inn');
+
+  if (!searchVal) {
+    statusEl.style.color = '#fca5a5';
+    statusEl.textContent = 'Введите ИНН';
+    return;
+  }
+
+  btn.disabled = true;
+  statusEl.style.color = '#94a3b8';
+  statusEl.textContent = 'Запрос в ФНС...';
+
+  try {
+    const res = await fetch('/api/inn/' + encodeURIComponent(searchVal));
+    const data = await res.json();
+    if (!data.ok) {
+      statusEl.style.color = '#fca5a5';
+      statusEl.textContent = data.error || 'Не найдено';
+    } else {
+      document.getElementById('new-client-type').value = data.client_type;
+      toggleKppField();
+      document.getElementById('new-client-name').value = data.name || '';
+      document.getElementById('new-client-inn').value = data.inn || searchVal;
+      document.getElementById('new-client-kpp').value = data.kpp || '';
+      document.getElementById('new-client-address').value = data.address || '';
+      statusEl.style.color = '#6ee7b7';
+      statusEl.textContent = '✓ Заполнено (' + data.client_type + ')';
+    }
+  } catch (e) {
+    statusEl.style.color = '#fca5a5';
+    statusEl.textContent = 'Ошибка соединения';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function filterClientOptions() {
+  const q = (document.getElementById('client-filter-input').value || '').trim().toLowerCase();
+  const sel = document.getElementById('existing-client-select');
+  Array.from(sel.options).forEach((opt, idx) => {
+    if (idx === 0) return;
+    opt.style.display = opt.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+
+function onSelectClient() {
+  const cid = parseInt(document.getElementById('existing-client-select').value || '0', 10);
+  const carSel = document.getElementById('existing-car-select');
+  carSel.innerHTML = '<option value="">+ Новое авто (вписать вручную ниже)</option>';
+  const client = CLIENTS_DATA.find(c => c.id === cid);
+  if (client && client.cars.length) {
+    client.cars.forEach((car, idx) => {
+      const opt = document.createElement('option');
+      opt.value = car.id;
+      opt.textContent = car.number + (car.model ? ' — ' + car.model : '');
+      opt.dataset.number = car.number;
+      opt.dataset.model = car.model;
+      opt.dataset.vin = car.vin;
+      if (idx === 0) opt.selected = true;
+      carSel.appendChild(opt);
+    });
+    onSelectCar();
+  }
+}
+
+function onSelectCar() {
+  const carSel = document.getElementById('existing-car-select');
+  const opt = carSel.options[carSel.selectedIndex];
+  if (opt && opt.value) {
+    document.getElementById('order-car-number').value = opt.dataset.number || '';
+    document.getElementById('order-car-model').value = opt.dataset.model || '';
+    document.getElementById('order-car-vin').value = opt.dataset.vin || '';
+  }
+}
+
 function syncMasterPercent() {
   const select = document.getElementById('master-select');
   const selected = select.options[select.selectedIndex];
@@ -148,21 +565,254 @@ function syncMasterPercent() {
   if (percent !== null) {
     document.getElementById('master-percent-input').value = percent;
   }
+  recalcOrderTotals();
 }
 
-function addItemRow() {
-  const container = document.getElementById('items-container');
+function buildPartOptionsHtml() {
+  let html = '<option value="">— Выберите со склада —</option>';
+  PARTS_DATA.forEach(p => {
+    const label = `[${p.internal_code || '—'} | ${p.sku || '—'}] ${p.name} (ост: ${p.quantity} ${p.unit})`;
+    html += `<option value="${p.id}" data-name="${p.name.replace(/"/g, '&quot;')}" data-buy="${p.buy_price}" data-sell="${p.sell_price}">${label}</option>`;
+  });
+  return html;
+}
+
+function addWorkRow() {
+  const container = document.getElementById('works-container');
   const row = document.createElement('div');
-  row.className = 'item-row';
+  row.className = 'work-row';
   row.innerHTML = `
     <input type="text" name="work_name" placeholder="Наименование работы">
-    <input type="text" name="part_name" placeholder="Запчасть (если есть)">
-    <input type="number" step="0.01" name="work_price" placeholder="Работа ₽" value="0">
-    <input type="number" step="0.01" name="part_buy_price" placeholder="Закупка ₽" value="0">
-    <input type="number" step="0.01" name="part_sell_price" placeholder="Продажа ₽" value="0">
-    <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">×</button>
+    <input type="number" step="0.01" min="0" name="work_price" class="work-price-input" placeholder="0" oninput="recalcOrderTotals()">
+    <input type="number" step="0.5" min="0.5" name="work_qty" class="work-qty-input" value="1" placeholder="1" oninput="recalcOrderTotals()">
+    <div class="row-sum-box work-row-sum">0 ₽</div>
+    <button type="button" class="btn btn-danger btn-sm" style="padding:6px 0;" onclick="this.parentElement.remove(); recalcOrderTotals();" title="Удалить работу">×</button>
   `;
   container.appendChild(row);
+  recalcOrderTotals();
 }
+
+function addPartRow(defaultSource) {
+  const container = document.getElementById('parts-container');
+  const row = document.createElement('div');
+  row.className = 'part-row';
+  row.innerHTML = `
+    <select name="part_source" class="part-source-select" onchange="onPartSourceChange(this)">
+      <option value="warehouse">Со склада</option>
+      <option value="client">Запчасть клиента</option>
+      <option value="manual">Вручную / заказ</option>
+    </select>
+    <div>
+      <select name="part_id" class="wh-part-select" onchange="onSelectWarehousePart(this)">${buildPartOptionsHtml()}</select>
+      <input type="text" name="part_name" class="part-name-input" placeholder="Название запчасти" style="display:none;">
+    </div>
+    <input type="number" step="0.5" min="0.5" name="part_qty" class="part-qty-input" value="1" oninput="recalcOrderTotals()">
+    <input type="number" step="0.01" min="0" name="part_buy_price" class="part-buy-input" placeholder="0" oninput="onBuyPriceInput(this)">
+    <input type="number" step="0.5" class="part-markup-input" placeholder="%" title="Наценка на эту позицию (%)" oninput="onRowMarkupInput(this)">
+    <input type="number" step="0.01" min="0" name="part_sell_price" class="part-sell-input" placeholder="0" oninput="onSellPriceInput(this)">
+    <div class="row-sum-box part-row-sum">0 ₽</div>
+    <button type="button" class="btn btn-danger btn-sm" style="padding:6px 0;" onclick="removePartRow(this)" title="Удалить строку">×</button>
+  `;
+  container.appendChild(row);
+  const srcSel = row.querySelector('.part-source-select');
+  if (defaultSource) srcSel.value = defaultSource;
+  onPartSourceChange(srcSel);
+  filterWarehouseSelects();
+}
+
+function removePartRow(btn) {
+  btn.closest('.part-row').remove();
+  recalcOrderTotals();
+}
+
+function onPartSourceChange(sel) {
+  const row = sel.closest('.part-row');
+  const mode = sel.value;
+  const whSel = row.querySelector('.wh-part-select');
+  const nameInp = row.querySelector('.part-name-input');
+  const buyInp = row.querySelector('.part-buy-input');
+  const markupInp = row.querySelector('.part-markup-input');
+  const sellInp = row.querySelector('.part-sell-input');
+
+  if (mode === 'warehouse') {
+    whSel.style.display = '';
+    nameInp.style.display = 'none';
+    [buyInp, markupInp, sellInp].forEach(el => { el.readOnly = false; el.classList.remove('input-locked'); });
+  } else if (mode === 'client') {
+    whSel.value = '';
+    whSel.style.display = 'none';
+    nameInp.style.display = '';
+    nameInp.placeholder = 'Запчасть клиента (напр. сайлентблоки 6 шт)';
+    buyInp.value = '0';
+    markupInp.value = '';
+    sellInp.value = '0';
+    [buyInp, markupInp, sellInp].forEach(el => { el.readOnly = true; el.classList.add('input-locked'); });
+  } else {
+    whSel.value = '';
+    whSel.style.display = 'none';
+    nameInp.style.display = '';
+    nameInp.placeholder = 'Название запчасти (под заказ)';
+    [buyInp, markupInp, sellInp].forEach(el => { el.readOnly = false; el.classList.remove('input-locked'); });
+  }
+  recalcOrderTotals();
+}
+
+function onSelectWarehousePart(sel) {
+  const row = sel.closest('.part-row');
+  const opt = sel.options[sel.selectedIndex];
+  const buyInp = row.querySelector('.part-buy-input');
+  const markupInp = row.querySelector('.part-markup-input');
+  const sellInp = row.querySelector('.part-sell-input');
+
+  if (opt && opt.value) {
+    const buy = parseFloat(opt.dataset.buy || '0') || 0;
+    const sell = parseFloat(opt.dataset.sell || '0') || 0;
+    row.querySelector('.part-name-input').value = opt.dataset.name || '';
+    buyInp.value = buy;
+    sellInp.value = sell;
+    if (buy > 0 && sell > 0) {
+      markupInp.value = Math.round(((sell - buy) / buy) * 1000) / 10;
+    } else {
+      markupInp.value = '';
+    }
+  } else {
+    row.querySelector('.part-name-input').value = '';
+    markupInp.value = '';
+  }
+  recalcOrderTotals();
+}
+
+function onBuyPriceInput(buyInp) {
+  const row = buyInp.closest('.part-row');
+  const markupInp = row.querySelector('.part-markup-input');
+  const sellInp = row.querySelector('.part-sell-input');
+  const buy = parseFloat(buyInp.value || '0') || 0;
+  const pctStr = (markupInp.value || '').trim();
+
+  if (pctStr !== '' && !isNaN(parseFloat(pctStr)) && buy > 0) {
+    const pct = parseFloat(pctStr);
+    sellInp.value = Math.round(buy * (1 + pct / 100));
+  }
+  recalcOrderTotals();
+}
+
+function onRowMarkupInput(markupInp) {
+  const row = markupInp.closest('.part-row');
+  const buy = parseFloat(row.querySelector('.part-buy-input').value || '0') || 0;
+  const sellInp = row.querySelector('.part-sell-input');
+  const pctStr = (markupInp.value || '').trim();
+
+  if (pctStr !== '' && !isNaN(parseFloat(pctStr)) && buy > 0) {
+    const pct = parseFloat(pctStr);
+    sellInp.value = Math.round(buy * (1 + pct / 100));
+  }
+  recalcOrderTotals();
+}
+
+function onSellPriceInput(sellInp) {
+  const row = sellInp.closest('.part-row');
+  const buy = parseFloat(row.querySelector('.part-buy-input').value || '0') || 0;
+  const markupInp = row.querySelector('.part-markup-input');
+  const sellStr = (sellInp.value || '').trim();
+
+  if (buy > 0 && sellStr !== '' && !isNaN(parseFloat(sellStr))) {
+    const sell = parseFloat(sellStr);
+    markupInp.value = Math.round(((sell - buy) / buy) * 1000) / 10;
+  } else {
+    markupInp.value = '';
+  }
+  recalcOrderTotals();
+}
+
+function applyBulkMarkup() {
+  const bulkInp = document.getElementById('bulk-markup-input');
+  const pctStr = (bulkInp.value || '').trim();
+  if (pctStr === '' || isNaN(parseFloat(pctStr))) {
+    bulkInp.focus();
+    if (typeof showToast === 'function') showToast('Введите процент наценки', true);
+    return;
+  }
+  const pct = parseFloat(pctStr);
+  let updated = 0;
+
+  document.querySelectorAll('#parts-container .part-row').forEach(row => {
+    const mode = row.querySelector('.part-source-select').value;
+    if (mode === 'client') return;
+    const buy = parseFloat(row.querySelector('.part-buy-input').value || '0') || 0;
+    const markupInp = row.querySelector('.part-markup-input');
+    const sellInp = row.querySelector('.part-sell-input');
+
+    markupInp.value = pct;
+    if (buy > 0) {
+      sellInp.value = Math.round(buy * (1 + pct / 100));
+      updated += 1;
+    }
+  });
+
+  recalcOrderTotals();
+  if (typeof showToast === 'function') {
+    showToast(updated > 0 ? `Наценка ${pct}% применена к позициям (${updated} шт.)` : `Указана наценка ${pct}% — введите цену закупки`, false);
+  }
+}
+
+function filterWarehouseSelects() {
+  const q = (document.getElementById('wh-quick-filter').value || '').trim().toLowerCase();
+  document.querySelectorAll('.wh-part-select').forEach(sel => {
+    Array.from(sel.options).forEach((opt, idx) => {
+      if (idx === 0) return;
+      opt.style.display = opt.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+  });
+}
+
+function recalcOrderTotals() {
+  let worksSum = 0;
+  document.querySelectorAll('#works-container .work-row').forEach(row => {
+    const price = parseFloat(row.querySelector('.work-price-input').value || '0') || 0;
+    const qty = parseFloat(row.querySelector('.work-qty-input').value || '1') || 0;
+    const sub = Math.round(price * qty * 100) / 100;
+    worksSum += sub;
+    row.querySelector('.work-row-sum').textContent = fmtRubSimple(sub);
+  });
+
+  let partsSellSum = 0;
+  let partsBuySum = 0;
+  document.querySelectorAll('#parts-container .part-row').forEach(row => {
+    const mode = row.querySelector('.part-source-select').value;
+    const sumBox = row.querySelector('.part-row-sum');
+    if (mode === 'client') {
+      sumBox.textContent = 'Клиента (0 ₽)';
+      sumBox.classList.add('row-sum-client');
+      return;
+    }
+    sumBox.classList.remove('row-sum-client');
+    const qty = parseFloat(row.querySelector('.part-qty-input').value || '1') || 0;
+    const buy = parseFloat(row.querySelector('.part-buy-input').value || '0') || 0;
+    const sell = parseFloat(row.querySelector('.part-sell-input').value || '0') || 0;
+    const subSell = Math.round(qty * sell * 100) / 100;
+    const subBuy = Math.round(qty * buy * 100) / 100;
+    partsSellSum += subSell;
+    partsBuySum += subBuy;
+    sumBox.textContent = fmtRubSimple(subSell);
+  });
+
+  const discPct = parseFloat(document.getElementById('discount-percent-input').value || '0') || 0;
+  const masterPct = parseFloat(document.getElementById('master-percent-input').value || '0') || 0;
+
+  const discountedWorks = worksSum * (1 - discPct / 100);
+  const grandTotal = Math.round((discountedWorks + partsSellSum) * 100) / 100;
+  const partsMargin = Math.round((partsSellSum - partsBuySum) * 100) / 100;
+  const masterSalary = Math.round((worksSum * masterPct / 100) * 100) / 100;
+  const netProfit = Math.round((grandTotal - partsBuySum - masterSalary) * 100) / 100;
+
+  document.getElementById('live-works-total').textContent = fmtRubSimple(worksSum);
+  document.getElementById('live-parts-total').textContent = fmtRubSimple(partsSellSum);
+  document.getElementById('live-parts-margin').textContent = fmtRubSimple(partsMargin);
+  document.getElementById('live-master-salary').textContent = fmtRubSimple(masterSalary);
+  document.getElementById('live-net-profit').textContent = fmtRubSimple(netProfit);
+  document.getElementById('live-grand-total').textContent = fmtRubSimple(grandTotal);
+}
+
+document.addEventListener('DOMContentLoaded', recalcOrderTotals);
 </script>
 {% endblock %}

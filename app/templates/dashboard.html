@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="dash-hero">
+  <div>
+    <div class="dash-eyebrow">ГАЗЕЛЬ СЕРВИС СПБ • ОПЕРАТИВНАЯ СВОДКА • {{ today_str }}</div>
+    <h1 style="margin:4px 0 0;">Центр управления</h1>
+  </div>
+  <div class="dash-quick-actions">
+    <a href="/orders#new" class="btn btn-amber">+ Новый заказ-наряд</a>
+    <a href="/finance" class="btn btn-primary">+ Операция ДДС</a>
+    <a href="/warehouse" class="btn btn-secondary">+ Приход на склад</a>
+    <a href="/clients" class="btn btn-secondary">+ Клиент по ИНН</a>
+  </div>
+</div>
+
+<!-- 4 главных стеклянных KPI -->
+<div class="kpi-grid dash-kpi-grid">
+  <div class="kpi-card glow-amber">
+    <div class="kpi-top">
+      <span class="kpi-label">Касса сервиса (Нал + Р/С)</span>
+      <span class="kpi-icon kpi-icon-amber">₽</span>
+    </div>
+    <div class="kpi-big">{{ total_business_balance|rub }}</div>
+    <div class="kpi-sub">
+      Нал: <strong>{{ (balances.get('Наличные', 0.0))|rub }}</strong> •
+      Р/С: <strong>{{ (balances.get('Расчетный счет', 0.0))|rub }}</strong>
+    </div>
+  </div>
+
+  <div class="kpi-card glow-emerald">
+    <div class="kpi-top">
+      <span class="kpi-label">Денежный поток ({{ month_name }})</span>
+      <span class="kpi-icon kpi-icon-emerald">↗</span>
+    </div>
+    <div class="kpi-big {% if month_net >= 0 %}text-ok{% else %}text-err{% endif %}">
+      {% if month_net > 0 %}+{% endif %}{{ month_net|rub }}
+    </div>
+    <div class="kpi-sub">
+      Приход: <span class="text-ok">+{{ month_income|rub }}</span> •
+      Расход: <span class="text-err">−{{ month_expense|rub }}</span>
+    </div>
+  </div>
+
+  <div class="kpi-card glow-cyan">
+    <div class="kpi-top">
+      <span class="kpi-label">Авто в сервисе и к оплате</span>
+      <span class="kpi-icon kpi-icon-cyan">🔧</span>
+    </div>
+    <div class="kpi-big">{{ in_work_count }} <span style="font-size:15px; font-weight:500; color:var(--text-muted);">в работе</span></div>
+    <div class="kpi-sub">
+      Ожидает оплаты: <strong style="color:#fcd34d;">{{ waiting_count }}</strong> ({{ waiting_sum|rub }})
+    </div>
+  </div>
+
+  <div class="kpi-card {% if wh_reorder_parts %}glow-rose{% else %}glow-indigo{% endif %}">
+    <div class="kpi-top">
+      <span class="kpi-label">Склад запчастей</span>
+      <span class="kpi-icon {% if wh_reorder_parts %}kpi-icon-rose{% else %}kpi-icon-cyan{% endif %}">📦</span>
+    </div>
+    <div class="kpi-big">{{ wh_sell_value|rub }}</div>
+    <div class="kpi-sub">
+      Позиций: <strong>{{ wh_total_sku }}</strong>
+      {% if wh_reorder_parts %}
+        • <a href="/warehouse?filter_mode=reorder" style="color:#fca5a5; font-weight:600;">⚠ Заказать: {{ wh_reorder_parts|length }}</a>
+      {% else %}
+        • <span class="text-ok">Дефицита нет</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Средний ряд: график 7 дней + счета -->
+<div class="dash-split-main">
+  <div class="card dash-panel">
+    <div class="panel-head">
+      <div>
+        <h3 style="margin:0;">Приход и расход за 7 дней</h3>
+        <div class="text-muted">Операции ДДС без учёта внутренних перемещений</div>
+      </div>
+      <div class="chart-legend">
+        <span><i class="dot dot-inc"></i>Приход</span>
+        <span><i class="dot dot-exp"></i>Расход</span>
+      </div>
+    </div>
+
+    <div class="glass-chart">
+      {% for d in chart_days %}
+      <div class="chart-col {% if d.is_today %}is-today{% endif %}">
+        <div class="chart-bars">
+          <div class="bar bar-inc" style="height: {{ d.inc_pct }}%;" title="Приход {{ d.date_str }}: {{ d.income|rub }}">
+            {% if d.income > 0 %}<span class="bar-tip">+{{ (d.income / 1000)|round(1) }}к</span>{% endif %}
+          </div>
+          <div class="bar bar-exp" style="height: {{ d.exp_pct }}%;" title="Расход {{ d.date_str }}: {{ d.expense|rub }}">
+            {% if d.expense > 0 %}<span class="bar-tip">−{{ (d.expense / 1000)|round(1) }}к</span>{% endif %}
+          </div>
+        </div>
+        <div class="chart-lbl">
+          <strong>{{ d.short }}</strong>
+          <span>{{ d.date_str }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card dash-panel">
+    <div class="panel-head">
+      <div>
+        <h3 style="margin:0;">Счета и учредители</h3>
+        <div class="text-muted">Текущие остатки по кассе и личным расходам</div>
+      </div>
+      <a href="/finance" class="btn btn-secondary btn-sm">Все операции →</a>
+    </div>
+
+    <div class="acc-list">
+      {% for acc in account_rows %}
+      <div class="acc-item">
+        <div class="acc-row-top">
+          <span class="acc-name">
+            {{ acc.name }}
+            {% if acc.is_founder %}<small class="acc-tag">учредитель</small>{% endif %}
+          </span>
+          <strong class="{% if acc.value < 0 %}text-err{% elif acc.value > 0 %}text-ok{% endif %}">
+            {{ acc.value|rub }}
+          </strong>
+        </div>
+        <div class="acc-track">
+          <div class="acc-fill {% if acc.value < 0 %}fill-err{% elif acc.is_founder %}fill-amber{% else %}fill-cyan{% endif %}" style="width: {{ acc.pct }}%;"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- Нижний ряд: активные заказы в работе + радар склада/должников -->
+<div class="dash-split-bottom">
+  <div class="card dash-panel">
+    <div class="panel-head">
+      <div>
+        <h3 style="margin:0;">Активные заказ-наряды в сервисе</h3>
+        <div class="text-muted">Закрыто за {{ month_name|lower }}: {{ paid_month_count }} ({{ paid_month_sum|rub }})</div>
+      </div>
+      <a href="/orders" class="btn btn-primary btn-sm">Открыть Канбан →</a>
+    </div>
+
+    {% if active_orders %}
+    <div class="mini-orders-list">
+      {% for o in active_orders %}
+      <div class="mini-order-row">
+        <div class="mini-order-left">
+          <span class="rf-plate-raw" data-plate="{{ o.car_number }}">{{ o.car_number }}</span>
+          <div>
+            <div>
+              <strong>ЗН-{{ o.id }}</strong>
+              {% if o.car_model %}<span class="text-muted">• {{ o.car_model }}</span>{% endif %}
+            </div>
+            <div class="text-muted">
+              {{ o.client.name if o.client else 'Частный клиент' }} • Мастер: {{ o.master.name }}
+            </div>
+          </div>
+        </div>
+        <div class="mini-order-right">
+          <div style="text-align:right;">
+            <strong>{{ o.client_total|rub }}</strong>
+            <div>
+              {% if o.status == 'Ожидает оплаты' %}
+              <span class="badge badge-wait">Ожидает оплаты</span>
+              {% else %}
+              <span class="badge badge-work">В работе</span>
+              {% endif %}
+            </div>
+          </div>
+          <a href="/orders/{{ o.id }}/print/order" target="_blank" class="btn btn-secondary btn-sm" title="Печать ЗН">🖨</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-soft">Сейчас в боксах нет открытых заказ-нарядов.</div>
+    {% endif %}
+  </div>
+
+  <div class="card dash-panel">
+    <div class="panel-head">
+      <div>
+        <h3 style="margin:0;">Контроль склада и должники</h3>
+        <div class="text-muted">Что нужно докупить и от кого ждём оплату</div>
+      </div>
+      <a href="/warehouse?filter_mode=reorder" class="btn btn-secondary btn-sm">Склад →</a>
+    </div>
+
+    <div class="radar-section">
+      <div class="radar-title">⚠ Пора заказать на склад</div>
+      {% if wh_reorder_parts %}
+        {% for p in wh_reorder_parts %}
+        <div class="radar-row">
+          <div>
+            <strong>{{ p.name }}</strong>
+            <div class="text-muted">{{ p.internal_code or '—' }}{% if p.sku %} • {{ p.sku }}{% endif %}</div>
+          </div>
+          <span class="badge badge-wait">{{ p.quantity|qty }} / мин {{ p.min_quantity|qty }} {{ p.unit }}</span>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty-soft" style="padding:12px;">Все контролируемые позиции в достаточном остатке.</div>
+      {% endif %}
+    </div>
+
+    <div class="radar-section" style="margin-top:14px;">
+      <div class="radar-title">💳 Дебиторка по клиентам (Ожидает оплаты)</div>
+      {% if debtor_clients %}
+        {% for c in debtor_clients %}
+        <div class="radar-row">
+          <div>
+            <strong>{{ c.name }}</strong>
+            <div class="text-muted">{{ c.client_type }}{% if c.inn %} • ИНН {{ c.inn }}{% endif %}</div>
+          </div>
+          <strong style="color:#fcd34d;">{{ c.debt_total|rub }}</strong>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty-soft" style="padding:12px;">Неоплаченных долгов по карточкам клиентов нет.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

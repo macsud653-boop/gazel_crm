@@ -1,6 +1,6 @@
 [Setup]
 AppName=ГазельСервисСпб CRM
-AppVersion=1.1.0
+AppVersion=1.3.0
 DefaultDirName={localappdata}\Programs\GazelCRM
 DefaultGroupName=ГазельСервисСпб CRM
 OutputDir=installer

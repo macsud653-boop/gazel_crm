@@ -1,0 +1,438 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <h1>Склад запчастей</h1>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <button type="button" class="btn btn-primary" onclick="toggleCard('receive-card')">+ Приход / Новый товар</button>
+    <button type="button" class="btn btn-secondary" onclick="toggleCard('import-card')">📥 Импорт Excel / CSV</button>
+    <a href="/warehouse/print?mode={{ filter_mode }}" target="_blank" class="btn btn-secondary">🖨 Печать остатков</a>
+  </div>
+</div>
+
+{% if msg %}
+<div class="card" style="padding:12px 16px; border-color:rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:#6ee7b7;">
+  {{ msg }}
+</div>
+{% endif %}
+{% if err %}
+<div class="card" style="padding:12px 16px; border-color:rgba(239,68,68,0.45); background:rgba(239,68,68,0.12); color:#fca5a5;">
+  {{ err }}
+</div>
+{% endif %}
+
+<!-- Сводные карточки -->
+<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:18px;">
+  <div class="card" style="margin-bottom:0; padding:14px 16px;">
+    <div class="text-muted" style="font-size:11px; text-transform:uppercase;">Позиций / Остаток</div>
+    <div style="font-size:20px; font-weight:700; margin-top:4px;">{{ total_sku }} поз. <span style="font-size:14px; font-weight:500; color:var(--text-muted);">({{ total_units|qty }} ед.)</span></div>
+  </div>
+  <div class="card" style="margin-bottom:0; padding:14px 16px;">
+    <div class="text-muted" style="font-size:11px; text-transform:uppercase;">Сумма в закупке</div>
+    <div style="font-size:20px; font-weight:700; margin-top:4px;">{{ total_buy_value|rub }}</div>
+  </div>
+  <div class="card" style="margin-bottom:0; padding:14px 16px;">
+    <div class="text-muted" style="font-size:11px; text-transform:uppercase;">Сумма в продаже</div>
+    <div style="font-size:20px; font-weight:700; margin-top:4px; color:#6ee7b7;">{{ total_sell_value|rub }}</div>
+  </div>
+  <div class="card" style="margin-bottom:0; padding:14px 16px;">
+    <div class="text-muted" style="font-size:11px; text-transform:uppercase;">На контроле / К заказу</div>
+    <div style="font-size:20px; font-weight:700; margin-top:4px;">
+      {{ controlled_count }} поз.
+      {% if reorder_count > 0 %}
+      <span style="font-size:13px; color:#fca5a5;">(дефицит: {{ reorder_count }})</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Форма прихода товара -->
+<div id="receive-card" class="card" style="display:none;">
+  <h3 style="margin-bottom:14px;">Оформить приход на склад (поставка)</h3>
+  <form method="post" action="/warehouse/receive">
+    <div class="form-grid">
+      <div>
+        <label>Пополнить существующий товар (или оставить пустым для нового)</label>
+        <select name="existing_part_id" id="rec-existing-part" onchange="onSelectReceivePart()">
+          <option value="">+ Создать новую карточку товара</option>
+          {% for p in all_parts %}
+          <option value="{{ p.id }}">[{{ p.internal_code or '—' }} | {{ p.sku or '—' }}] {{ p.name }} (ост: {{ p.quantity|qty }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Дата поставки *</label>
+        <input type="date" name="supply_date" value="{{ today }}" required>
+      </div>
+      <div>
+        <label>Способ оплаты поставщику</label>
+        <select name="payment_method" id="rec-payment-method" onchange="onPaymentMethodChange()">
+          <option value="Безналичный расчет">Безналичный расчет</option>
+          <option value="Наличные">Наличные</option>
+          <option value="Личные: А. Дубина">Личные: А. Дубина</option>
+          <option value="Личные: А. Зайцев">Личные: А. Зайцев</option>
+        </select>
+      </div>
+      <div>
+        <label id="rec-invoice-label">Номер накладной (для безнала) *</label>
+        <input type="text" name="invoice_number" id="rec-invoice" placeholder="Например: УПД-4512 от 30.11">
+      </div>
+      <div>
+        <label>Поставщик</label>
+        <input type="text" name="supplier" placeholder="БалтКам / АвтоПитер / ГАЗ Детали">
+      </div>
+      <div>
+        <label>Внутренний номер</label>
+        <input type="text" name="internal_code" id="rec-int-code" value="{{ next_internal_code }}" placeholder="ГЗ-0001">
+      </div>
+      <div>
+        <label>Артикул производителя</label>
+        <input type="text" name="sku" id="rec-sku" placeholder="2105-1012005 / 5266016">
+      </div>
+      <div>
+        <label>Наименование запчасти *</label>
+        <input type="text" name="name" id="rec-name" placeholder="Фильтр масляный Cummins ISF 2.8" required>
+      </div>
+      <div>
+        <label>Категория</label>
+        <select name="category" id="rec-category">
+          {% for cat in categories %}
+          <option value="{{ cat }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Количество *</label>
+        <input type="number" step="0.5" min="0.1" name="quantity" id="rec-qty" value="1" required>
+      </div>
+      <div>
+        <label>Ед. изм.</label>
+        <select name="unit" id="rec-unit">
+          <option value="шт">шт</option>
+          <option value="л">л</option>
+          <option value="компл">компл</option>
+          <option value="м">м</option>
+        </select>
+      </div>
+      <div>
+        <label>Цена покупки (за 1 ед.) ₽ *</label>
+        <input type="number" step="0.01" min="0" name="buy_price" id="rec-buy" value="0" required>
+      </div>
+      <div>
+        <label>Цена продажи (за 1 ед.) ₽ <span style="font-weight:400;">
+          <a href="#" onclick="applyMarkup(15); return false;" style="color:#7dd3fc;">+15%</a> ·
+          <a href="#" onclick="applyMarkup(20); return false;" style="color:#7dd3fc;">+20%</a> ·
+          <a href="#" onclick="applyMarkup(30); return false;" style="color:#7dd3fc;">+30%</a>
+        </span></label>
+        <input type="number" step="0.01" min="0" name="sell_price" id="rec-sell" value="0" required>
+      </div>
+      <div>
+        <label>Полка / место хранения</label>
+        <input type="text" name="location" id="rec-location" placeholder="Стеллаж 2, полка 3">
+      </div>
+      <div>
+        <label>Мин. остаток для контроля</label>
+        <input type="number" step="1" min="0" name="min_quantity" id="rec-min-qty" value="0">
+      </div>
+    </div>
+
+    <div style="display:flex; gap:18px; flex-wrap:wrap; margin:8px 0 14px; align-items:center;">
+      <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+        <input type="checkbox" name="is_controlled" id="rec-controlled" value="1" style="width:auto;">
+        <span>★ Целенаправленно контролировать остаток (подсказывать заказ)</span>
+      </label>
+
+      <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+        <input type="checkbox" name="record_dds" value="1" style="width:auto;">
+        <span>Провести оплату закупки в ДДС на счёт:</span>
+      </label>
+      <select name="dds_account" id="rec-dds-account" style="width:auto; padding:5px 10px;">
+        {% for acc in accounts %}
+        <option value="{{ acc }}" {% if acc == 'Расчетный счет' %}selected{% endif %}>{{ acc }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div style="display:flex; gap:8px;">
+      <button type="submit" class="btn btn-primary">Провести приход</button>
+      <button type="button" class="btn btn-secondary" onclick="toggleCard('receive-card')">Отмена</button>
+    </div>
+  </form>
+</div>
+
+<!-- Импорт Excel / CSV -->
+<div id="import-card" class="card" style="display:none;">
+  <h3 style="margin-bottom:10px;">Импорт прайса / остатков из Excel (.xlsx) или CSV</h3>
+  <p class="text-muted" style="margin-bottom:12px;">
+    Таблица должна содержать строку заголовков со словами: <strong>Внутренний номер</strong> (необязательно), <strong>Артикул</strong>, <strong>Наименование</strong>, <strong>Количество</strong>, <strong>Закупка</strong>, <strong>Продажа</strong>.
+  </p>
+  <form method="post" action="/warehouse/import" enctype="multipart/form-data" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+    <input type="file" name="file" accept=".xlsx,.csv,.txt" required style="max-width:340px;">
+    <button type="submit" class="btn btn-primary">Загрузить на склад</button>
+    <button type="button" class="btn btn-secondary" onclick="toggleCard('import-card')">Отмена</button>
+  </form>
+</div>
+
+<!-- Фильтры и быстрые вкладки -->
+<div class="filters">
+  <a href="/warehouse?filter_mode=all" class="filter-pill {% if filter_mode == 'all' %}active{% endif %}">Все позиции ({{ total_sku }})</a>
+  <a href="/warehouse?filter_mode=in_stock" class="filter-pill {% if filter_mode == 'in_stock' %}active{% endif %}">В наличии</a>
+  <a href="/warehouse?filter_mode=controlled" class="filter-pill {% if filter_mode == 'controlled' %}active{% endif %}">★ На контроле ({{ controlled_count }})</a>
+  <a href="/warehouse?filter_mode=reorder" class="filter-pill {% if filter_mode == 'reorder' %}active{% endif %}" {% if reorder_count > 0 %}style="border-color:rgba(239,68,68,0.5); color:#fca5a5;"{% endif %}>
+    ⚠ Пора заказывать ({{ reorder_count }})
+  </a>
+</div>
+
+<div class="card" style="padding:14px 18px;">
+  <form method="get" action="/warehouse" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+    <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
+    <div style="min-width:170px;">
+      <label>Категория</label>
+      <select name="category" onchange="this.form.submit()">
+        <option value="">Все категории</option>
+        {% for cat in categories %}
+        <option value="{{ cat }}" {% if current_category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="flex:1; min-width:230px;">
+      <label>Поиск (название, артикул производителя, внутренний №, накладная)</label>
+      <input type="text" name="q" value="{{ search_q }}" placeholder="Например: ГЗ-0001, 5266016, фильтр, УПД...">
+    </div>
+    <button type="submit" class="btn btn-primary">Найти</button>
+    <a href="/warehouse" class="btn btn-secondary">Сброс</a>
+  </form>
+</div>
+
+<!-- Таблица остатков -->
+<div class="card" style="padding:0; overflow-x:auto;">
+  <table>
+    <thead>
+      <tr>
+        <th style="width:42px; text-align:center;" title="Целенаправленный контроль">★</th>
+        <th>Внутр. № / Артикул</th>
+        <th>Наименование</th>
+        <th>Остаток</th>
+        <th>Цена покупки</th>
+        <th>Цена продажи</th>
+        <th>Последняя поставка / Накладная</th>
+        <th>Действия</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in parts %}
+      <tr {% if p.needs_reorder %}style="background:rgba(239,68,68,0.08);"{% endif %}>
+        <td style="text-align:center;">
+          <form method="post" action="/warehouse/{{ p.id }}/toggle-control" style="margin:0;">
+            <button type="submit" class="btn btn-secondary btn-sm" style="padding:3px 8px; {% if p.is_controlled %}color:#fde047; border-color:rgba(253,224,71,0.45);{% endif %}" title="{% if p.is_controlled %}Снять с контроля{% else %}Взять на контроль{% endif %}">
+              {% if p.is_controlled %}★{% else %}☆{% endif %}
+            </button>
+          </form>
+        </td>
+        <td>
+          <div><strong>{{ p.internal_code or '—' }}</strong></div>
+          <div class="text-muted">{{ p.sku or 'Без артикула' }}</div>
+        </td>
+        <td>
+          <div><strong>{{ p.name }}</strong></div>
+          <div class="text-muted">{{ p.category }}{% if p.location %} • {{ p.location }}{% endif %}</div>
+        </td>
+        <td>
+          {% if p.needs_reorder %}
+          <span class="badge badge-wait">{{ p.quantity|qty }} {{ p.unit }} (мин. {{ p.min_quantity|qty }})</span>
+          {% elif (p.quantity or 0) <= 0 %}
+          <span class="badge" style="opacity:0.65;">0 {{ p.unit }}</span>
+          {% else %}
+          <span class="badge badge-paid">{{ p.quantity|qty }} {{ p.unit }}</span>
+          {% endif %}
+        </td>
+        <td>{{ p.buy_price|rub }}</td>
+        <td><strong>{{ p.sell_price|rub }}</strong></td>
+        <td>
+          <div>{{ p.last_supply_date.strftime('%d.%m.%Y') if p.last_supply_date else '—' }}</div>
+          {% if p.last_invoice_number %}<div class="text-muted">Накл: {{ p.last_invoice_number }}</div>{% endif %}
+        </td>
+        <td>
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="quickReceive({{ p.id }})" title="Оформить приход">+ Приход</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditRow('edit-{{ p.id }}')" title="Редактировать">Ред.</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditRow('wo-{{ p.id }}')" title="Списать со склада">− Списать</button>
+          </div>
+        </td>
+      </tr>
+      <!-- Скрытая строка редактирования -->
+      <tr id="edit-{{ p.id }}" style="display:none; background:rgba(255,255,255,0.03);">
+        <td colspan="8" style="padding:14px;">
+          <form method="post" action="/warehouse/{{ p.id }}/edit">
+            <div class="form-grid" style="margin-bottom:10px;">
+              <div><label>Внутренний номер</label><input type="text" name="internal_code" value="{{ p.internal_code }}"></div>
+              <div><label>Артикул производителя</label><input type="text" name="sku" value="{{ p.sku }}"></div>
+              <div><label>Наименование *</label><input type="text" name="name" value="{{ p.name }}" required></div>
+              <div>
+                <label>Категория</label>
+                <select name="category">
+                  {% for cat in categories %}
+                  <option value="{{ cat }}" {% if p.category == cat %}selected{% endif %}>{{ cat }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div><label>Остаток</label><input type="number" step="0.5" name="quantity" value="{{ p.quantity }}"></div>
+              <div><label>Ед. изм.</label><input type="text" name="unit" value="{{ p.unit }}"></div>
+              <div><label>Цена покупки ₽</label><input type="number" step="0.01" name="buy_price" value="{{ p.buy_price }}"></div>
+              <div><label>Цена продажи ₽</label><input type="number" step="0.01" name="sell_price" value="{{ p.sell_price }}"></div>
+              <div><label>Мин. остаток (контроль)</label><input type="number" step="1" name="min_quantity" value="{{ p.min_quantity }}"></div>
+              <div><label>Дата поставки</label><input type="date" name="last_supply_date" value="{{ p.last_supply_date.isoformat() if p.last_supply_date else '' }}"></div>
+              <div><label>Номер накладной</label><input type="text" name="last_invoice_number" value="{{ p.last_invoice_number }}"></div>
+              <div><label>Полка / место</label><input type="text" name="location" value="{{ p.location }}"></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+                <input type="checkbox" name="is_controlled" value="1" {% if p.is_controlled %}checked{% endif %} style="width:auto;">
+                <span>★ Контролировать остаток для своевременного заказа</span>
+              </label>
+              <div style="display:flex; gap:6px;">
+                <button type="submit" class="btn btn-primary btn-sm">Сохранить изменения</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditRow('edit-{{ p.id }}')">Закрыть</button>
+              </div>
+            </div>
+          </form>
+        </td>
+      </tr>
+      <!-- Скрытая строка ручного списания -->
+      <tr id="wo-{{ p.id }}" style="display:none; background:rgba(239,68,68,0.05);">
+        <td colspan="8" style="padding:12px 14px;">
+          <form method="post" action="/warehouse/{{ p.id }}/writeoff" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+            <div><label>Дата списания</label><input type="date" name="move_date" value="{{ today }}" required></div>
+            <div><label>Списать кол-во ({{ p.unit }})</label><input type="number" step="0.5" min="0.1" name="quantity" value="1" required style="width:120px;"></div>
+            <div style="flex:1; min-width:200px;"><label>Причина списания</label><input type="text" name="comment" placeholder="На нужды сервиса / брак / инвентаризация"></div>
+            <button type="submit" class="btn btn-danger btn-sm">Списать</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditRow('wo-{{ p.id }}')">Отмена</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="8" style="text-align:center; color:var(--text-muted); padding:28px;">
+          На складе пока нет позиций по выбранному фильтру — нажмите «+ Приход / Новый товар» или загрузите Excel.
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Журнал движений склада -->
+<h3 style="margin:22px 0 10px;">Журнал поставок и списаний (последние 40 операций)</h3>
+<div class="card" style="padding:0; overflow-x:auto;">
+  <table>
+    <thead>
+      <tr>
+        <th>Дата</th>
+        <th>Операция</th>
+        <th>Внутр. № / Артикул</th>
+        <th>Запчасть</th>
+        <th>Кол-во</th>
+        <th>Цена закуп. / прод.</th>
+        <th>Накладная / Оплата / Основание</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in movements %}
+      <tr>
+        <td>{{ m.move_date.strftime('%d.%m.%Y') }}</td>
+        <td>
+          {% if m.move_type == 'Приход' or m.move_type == 'Возврат (ЗН)' %}
+          <span class="badge badge-paid">{{ m.move_type }}</span>
+          {% else %}
+          <span class="badge badge-wait">{{ m.move_type }}</span>
+          {% endif %}
+        </td>
+        <td>
+          <strong>{{ m.part.internal_code or '—' }}</strong>
+          {% if m.part.sku %}<div class="text-muted">{{ m.part.sku }}</div>{% endif %}
+        </td>
+        <td>{{ m.part.name }}</td>
+        <td><strong>{% if m.move_type in ('Приход', 'Возврат (ЗН)') %}+{% else %}−{% endif %}{{ m.quantity|qty }} {{ m.part.unit }}</strong></td>
+        <td>{{ m.buy_price|rub }} / {{ m.sell_price|rub }}</td>
+        <td>
+          {% if m.invoice_number %}<div>Накладная: <strong>{{ m.invoice_number }}</strong></div>{% endif %}
+          {% if m.payment_method %}<div class="text-muted">{{ m.payment_method }}{% if m.supplier %} • {{ m.supplier }}{% endif %}</div>{% endif %}
+          {% if m.comment %}<div class="text-muted">{{ m.comment }}</div>{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:20px;">Движений по складу пока нет</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+const PARTS_DATA = {{ parts_json | tojson }};
+const DEFAULT_INT_CODE = {{ next_internal_code | tojson }};
+
+function toggleCard(id) {
+  const el = document.getElementById(id);
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function toggleEditRow(id) {
+  const el = document.getElementById(id);
+  el.style.display = el.style.display === 'none' ? 'table-row' : 'none';
+}
+
+function applyMarkup(pct) {
+  const buy = parseFloat(document.getElementById('rec-buy').value || '0');
+  if (buy > 0) {
+    document.getElementById('rec-sell').value = Math.round(buy * (1 + pct / 100));
+  }
+}
+
+function onPaymentMethodChange() {
+  const pm = document.getElementById('rec-payment-method').value;
+  const invLabel = document.getElementById('rec-invoice-label');
+  const ddsAcc = document.getElementById('rec-dds-account');
+  if (pm === 'Безналичный расчет') {
+    invLabel.textContent = 'Номер накладной (безналичный расчёт) *';
+    ddsAcc.value = 'Расчетный счет';
+  } else {
+    invLabel.textContent = 'Номер накладной / чека';
+    ddsAcc.value = pm;
+  }
+}
+
+function onSelectReceivePart() {
+  const pid = parseInt(document.getElementById('rec-existing-part').value || '0', 10);
+  const part = PARTS_DATA.find(p => p.id === pid);
+  if (part) {
+    document.getElementById('rec-int-code').value = part.internal_code || DEFAULT_INT_CODE;
+    document.getElementById('rec-sku').value = part.sku || '';
+    document.getElementById('rec-name').value = part.name || '';
+    document.getElementById('rec-category').value = part.category || 'Запчасти';
+    document.getElementById('rec-unit').value = part.unit || 'шт';
+    document.getElementById('rec-buy').value = part.buy_price || 0;
+    document.getElementById('rec-sell').value = part.sell_price || 0;
+    document.getElementById('rec-min-qty').value = part.min_quantity || 0;
+    document.getElementById('rec-location').value = part.location || '';
+    document.getElementById('rec-controlled').checked = !!part.is_controlled;
+  } else {
+    document.getElementById('rec-int-code').value = DEFAULT_INT_CODE;
+    document.getElementById('rec-sku').value = '';
+    document.getElementById('rec-name').value = '';
+    document.getElementById('rec-buy').value = 0;
+    document.getElementById('rec-sell').value = 0;
+    document.getElementById('rec-min-qty').value = 0;
+    document.getElementById('rec-location').value = '';
+    document.getElementById('rec-controlled').checked = false;
+  }
+}
+
+function quickReceive(partId) {
+  const card = document.getElementById('receive-card');
+  card.style.display = 'block';
+  const sel = document.getElementById('rec-existing-part');
+  sel.value = String(partId);
+  onSelectReceivePart();
+  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+{% endblock %}

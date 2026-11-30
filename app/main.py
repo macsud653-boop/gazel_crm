@@ -1,9 +1,19 @@
+import csv
+import io
+import json
+import re
 import sys as _sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from datetime import date, datetime
 from typing import List, Optional
 from urllib.parse import urlencode
-from fastapi import FastAPI, Request, Depends, Form
+from fastapi import FastAPI, Request, Depends, Form, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -18,36 +28,70 @@ Base.metadata.create_all(bind=engine)
 
 
 def migrate_db():
-    """Безопасно обновляет структуру gazel.db и переносит старые счета ДДС без потери данных."""
+    """Безопасно обновляет структуру gazel.db без потери существующих данных."""
     with engine.begin() as conn:
         # 1. Новые колонки в masters
         m_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(masters)"))}
-        m_additions = [
+        for col_name, col_def in [
             ("phone", "VARCHAR DEFAULT ''"),
             ("hire_date", "DATE"),
             ("bank_details", "VARCHAR DEFAULT ''"),
             ("notes", "VARCHAR DEFAULT ''"),
             ("is_active", "BOOLEAN DEFAULT 1"),
-        ]
-        for col_name, col_def in m_additions:
+        ]:
             if col_name not in m_cols:
                 conn.execute(text(f"ALTER TABLE masters ADD COLUMN {col_name} {col_def}"))
 
         # 2. Новые колонки в orders
         o_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(orders)"))}
-        o_additions = [
+        for col_name, col_def in [
             ("client_id", "INTEGER"),
             ("car_id", "INTEGER"),
             ("car_model", "VARCHAR DEFAULT ''"),
             ("vin", "VARCHAR DEFAULT ''"),
             ("mileage", "VARCHAR DEFAULT ''"),
             ("complaint", "VARCHAR DEFAULT ''"),
-        ]
-        for col_name, col_def in o_additions:
+            ("stock_deducted", "BOOLEAN DEFAULT 0"),
+        ]:
             if col_name not in o_cols:
                 conn.execute(text(f"ALTER TABLE orders ADD COLUMN {col_name} {col_def}"))
 
-        # 3. Объединение счетов ДДС: Перевод -> Наличные, Терминал -> Расчетный счет
+        # 3. Новые колонки в order_items
+        oi_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(order_items)"))}
+        for col_name, col_def in [
+            ("part_id", "INTEGER"),
+            ("part_qty", "FLOAT DEFAULT 1.0"),
+            ("work_qty", "FLOAT DEFAULT 1.0"),
+            ("is_client_part", "BOOLEAN DEFAULT 0"),
+        ]:
+            if col_name not in oi_cols:
+                conn.execute(text(f"ALTER TABLE order_items ADD COLUMN {col_name} {col_def}"))
+
+        # 4. Новые колонки в parts (на случай если таблица была создана ранее)
+        p_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(parts)"))}
+        if p_cols:
+            for col_name, col_def in [
+                ("internal_code", "VARCHAR DEFAULT ''"),
+                ("is_controlled", "BOOLEAN DEFAULT 0"),
+                ("last_supply_date", "DATE"),
+                ("last_invoice_number", "VARCHAR DEFAULT ''"),
+            ]:
+                if col_name not in p_cols:
+                    conn.execute(text(f"ALTER TABLE parts ADD COLUMN {col_name} {col_def}"))
+
+        # 5. Новые колонки в stock_movements
+        sm_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(stock_movements)"))}
+        if sm_cols:
+            for col_name, col_def in [
+                ("payment_method", "VARCHAR DEFAULT ''"),
+                ("invoice_number", "VARCHAR DEFAULT ''"),
+                ("supplier", "VARCHAR DEFAULT ''"),
+                ("transaction_id", "INTEGER"),
+            ]:
+                if col_name not in sm_cols:
+                    conn.execute(text(f"ALTER TABLE stock_movements ADD COLUMN {col_name} {col_def}"))
+
+        # 6. Объединение счетов ДДС: Перевод -> Наличные, Терминал -> Расчетный счет
         conn.execute(text("UPDATE transactions SET account = 'Наличные' WHERE account = 'Перевод'"))
         conn.execute(text("UPDATE transactions SET account = 'Расчетный счет' WHERE account = 'Терминал'"))
         conn.execute(text("UPDATE orders SET payment_account = 'Наличные' WHERE payment_account = 'Перевод'"))
@@ -72,8 +116,14 @@ def format_num(value: float) -> str:
     return f"{(value or 0.0):,.2f}".replace(",", " ").replace(".", ",")
 
 
+def format_qty(value: float) -> str:
+    v = value or 0.0
+    return str(int(v)) if v == int(v) else f"{v:g}".replace(".", ",")
+
+
 templates.env.filters["rub"] = format_rub
 templates.env.filters["num"] = format_num
+templates.env.filters["qty"] = format_qty
 
 MONTH_NAMES = [
     (1, "Январь"), (2, "Февраль"), (3, "Март"), (4, "Апрель"),
@@ -91,10 +141,13 @@ FINANCE_CATEGORIES = [
 def parse_opt_date(val: Optional[str]) -> Optional[date]:
     if not val or not val.strip():
         return None
-    try:
-        return datetime.strptime(val.strip()[:10], "%Y-%m-%d").date()
-    except ValueError:
-        return None
+    s = val.strip()
+    for fmt in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(s[:10], fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def seed_masters():
@@ -111,6 +164,20 @@ def seed_masters():
 
 
 seed_masters()
+
+
+def generate_internal_code(db: Session) -> str:
+    existing_codes = {
+        (row[0] or "").strip().upper()
+        for row in db.query(models.Part.internal_code).all()
+        if row[0]
+    }
+    num = db.query(models.Part).count() + 1
+    while True:
+        candidate = f"ГЗ-{num:04d}"
+        if candidate not in existing_codes:
+            return candidate
+        num += 1
 
 
 def sync_order_payment_tx(db: Session, order: models.Order):
@@ -139,6 +206,52 @@ def sync_order_payment_tx(db: Session, order: models.Order):
     else:
         if existing:
             db.delete(existing)
+
+
+def sync_order_stock(db: Session, order: models.Order):
+    """Автоматически списывает запчасти со склада при оформлении ЗН и возвращает при отмене."""
+    linked_items = [i for i in order.items if i.part_id and not getattr(i, "is_client_part", False) and (i.part_qty or 0.0) > 0]
+    if not linked_items:
+        return
+
+    should_deduct = order.status != "Отменен"
+    already_deducted = bool(order.stock_deducted)
+
+    if should_deduct and not already_deducted:
+        for item in linked_items:
+            part = db.query(models.Part).filter(models.Part.id == item.part_id).first()
+            if part:
+                qty = round(float(item.part_qty or 1.0), 3)
+                part.quantity = round((part.quantity or 0.0) - qty, 3)
+                db.add(models.StockMovement(
+                    part_id=part.id,
+                    move_date=order.created_date or date.today(),
+                    move_type="Расход (ЗН)",
+                    quantity=qty,
+                    buy_price=item.part_buy_price or part.buy_price,
+                    sell_price=item.part_sell_price or part.sell_price,
+                    order_id=order.id,
+                    comment=f"Заказ-наряд № ЗН-{order.id} ({order.car_number})",
+                ))
+        order.stock_deducted = True
+
+    elif not should_deduct and already_deducted:
+        for item in linked_items:
+            part = db.query(models.Part).filter(models.Part.id == item.part_id).first()
+            if part:
+                qty = round(float(item.part_qty or 1.0), 3)
+                part.quantity = round((part.quantity or 0.0) + qty, 3)
+                db.add(models.StockMovement(
+                    part_id=part.id,
+                    move_date=date.today(),
+                    move_type="Возврат (ЗН)",
+                    quantity=qty,
+                    buy_price=item.part_buy_price or part.buy_price,
+                    sell_price=item.part_sell_price or part.sell_price,
+                    order_id=order.id,
+                    comment=f"Отмена заказ-наряда № ЗН-{order.id} ({order.car_number})",
+                ))
+        order.stock_deducted = False
 
 
 def in_period(d: Optional[date], selected_year: str, selected_month: str, d_from: Optional[date], d_to: Optional[date]) -> bool:
@@ -174,6 +287,8 @@ def compute_master_stats(master: models.Master, selected_year: str, selected_mon
     paid_orders = []
     pending_orders = []
     for o in sorted(master.orders, key=lambda x: (x.paid_date or x.created_date or date.min, x.id), reverse=True):
+        if o.status == "Отменен":
+            continue
         if o.status == "Оплачено":
             ref_date = o.paid_date or o.created_date
             if in_period(ref_date, selected_year, selected_month, d_from, d_to):
@@ -413,7 +528,173 @@ def logout():
 
 @app.get("/")
 def root():
-    return RedirectResponse(url="/orders", status_code=303)
+    return RedirectResponse(url="/dashboard", status_code=303)
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard_page(request: Request, db: Session = Depends(get_db)):
+    from datetime import timedelta
+
+    today = date.today()
+    all_txs = db.query(models.Transaction).order_by(
+        models.Transaction.tx_date.desc(), models.Transaction.id.desc()
+    ).all()
+
+    balances = {acc: 0.0 for acc in models.ACCOUNTS}
+    month_income = 0.0
+    month_expense = 0.0
+    for tx in all_txs:
+        if tx.account in balances:
+            balances[tx.account] += tx.amount if tx.tx_type == "Приход" else -tx.amount
+        if (
+            tx.tx_date
+            and tx.tx_date.year == today.year
+            and tx.tx_date.month == today.month
+            and tx.category != "Перемещение ДС"
+        ):
+            if tx.tx_type == "Приход":
+                month_income += tx.amount
+            else:
+                month_expense += tx.amount
+
+    balances = {k: round(v, 2) for k, v in balances.items()}
+    total_business_balance = round(
+        sum(v for k, v in balances.items() if k not in models.FOUNDER_ACCOUNTS), 2
+    )
+    month_income = round(month_income, 2)
+    month_expense = round(month_expense, 2)
+    month_net = round(month_income - month_expense, 2)
+
+    # График за последние 7 дней
+    weekday_short = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+    chart_days = []
+    for offset in range(6, -1, -1):
+        d = today - timedelta(days=offset)
+        inc = round(
+            sum(
+                t.amount
+                for t in all_txs
+                if t.tx_date == d and t.tx_type == "Приход" and t.category != "Перемещение ДС"
+            ),
+            2,
+        )
+        exp = round(
+            sum(
+                t.amount
+                for t in all_txs
+                if t.tx_date == d and t.tx_type == "Расход" and t.category != "Перемещение ДС"
+            ),
+            2,
+        )
+        chart_days.append({
+            "label": f"{weekday_short[d.weekday()]} {d.strftime('%d.%m')}",
+            "short": weekday_short[d.weekday()],
+            "date_str": d.strftime("%d.%m"),
+            "income": inc,
+            "expense": exp,
+            "is_today": d == today,
+        })
+
+    max_chart = max([1.0] + [max(d["income"], d["expense"]) for d in chart_days])
+    for d in chart_days:
+        d["inc_pct"] = max(4, round((d["income"] / max_chart) * 100)) if d["income"] > 0 else 0
+        d["exp_pct"] = max(4, round((d["expense"] / max_chart) * 100)) if d["expense"] > 0 else 0
+
+    # Заказ-наряды
+    all_orders = db.query(models.Order).order_by(models.Order.id.desc()).all()
+    in_work_orders = [o for o in all_orders if o.status == "В работе"]
+    waiting_orders = [o for o in all_orders if o.status == "Ожидает оплаты"]
+    paid_month_orders = [
+        o for o in all_orders
+        if o.status == "Оплачено"
+        and (o.paid_date or o.created_date)
+        and (o.paid_date or o.created_date).year == today.year
+        and (o.paid_date or o.created_date).month == today.month
+    ]
+    active_orders = [o for o in all_orders if o.status in ("В работе", "Ожидает оплаты")][:8]
+    waiting_sum = round(sum(o.client_total for o in waiting_orders), 2)
+    paid_month_sum = round(sum(o.client_total for o in paid_month_orders), 2)
+
+    # Склад (если модуль склада подключён)
+    wh_total_sku = 0
+    wh_sell_value = 0.0
+    wh_reorder_parts = []
+    if hasattr(models, "Part"):
+        all_parts = db.query(models.Part).order_by(models.Part.name.asc()).all()
+        wh_total_sku = len(all_parts)
+        wh_sell_value = round(sum(max(p.quantity or 0.0, 0.0) * (p.sell_price or 0.0) for p in all_parts), 2)
+        wh_reorder_parts = [p for p in all_parts if getattr(p, "needs_reorder", False)][:6]
+
+    # Должники среди клиентов (если справочник клиентов подключён)
+    debtor_clients = []
+    if hasattr(models, "Client"):
+        all_clients = db.query(models.Client).all()
+        debtor_clients = sorted(
+            [c for c in all_clients if getattr(c, "debt_total", 0.0) > 0],
+            key=lambda x: x.debt_total,
+            reverse=True,
+        )[:6]
+
+    max_abs_acc = max([1.0] + [abs(v) for v in balances.values()])
+    account_rows = []
+    for acc in models.ACCOUNTS:
+        val = balances.get(acc, 0.0)
+        account_rows.append({
+            "name": acc,
+            "value": val,
+            "is_founder": acc in models.FOUNDER_ACCOUNTS,
+            "pct": min(100, max(6, round((abs(val) / max_abs_acc) * 100))) if val != 0 else 0,
+        })
+
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard.html",
+        context={
+            "page_title": "Центр управления",
+            "active": "dashboard",
+            "today_str": today.strftime("%d.%m.%Y"),
+            "month_name": MONTH_MAP.get(today.month, ""),
+            "total_business_balance": total_business_balance,
+            "balances": balances,
+            "account_rows": account_rows,
+            "month_income": month_income,
+            "month_expense": month_expense,
+            "month_net": month_net,
+            "chart_days": chart_days,
+            "in_work_count": len(in_work_orders),
+            "waiting_count": len(waiting_orders),
+            "waiting_sum": waiting_sum,
+            "paid_month_count": len(paid_month_orders),
+            "paid_month_sum": paid_month_sum,
+            "active_orders": active_orders,
+            "wh_total_sku": wh_total_sku,
+            "wh_sell_value": wh_sell_value,
+            "wh_reorder_parts": wh_reorder_parts,
+            "debtor_clients": debtor_clients,
+        },
+    )
+
+
+@app.post("/api/orders/{order_id}/status")
+async def api_update_order_status(order_id: int, body: dict, db: Session = Depends(get_db)):
+    new_status = (body.get("status") or "").strip()
+    if new_status not in models.ORDER_STATUSES:
+        return {"ok": False, "error": "Неизвестный статус"}
+    order = db.query(models.Order).filter(models.Order.id == order_id).first()
+    if not order:
+        return {"ok": False, "error": "Заказ-наряд не найден"}
+    order.status = new_status
+    if "sync_order_stock" in globals():
+        sync_order_stock(db, order)
+    sync_order_payment_tx(db, order)
+    db.commit()
+    return {
+        "ok": True,
+        "order_id": order.id,
+        "status": order.status,
+        "total": order.client_total,
+    }
+
 
 
 # ==================== КЛИЕНТЫ И АВТОПАРК ====================
@@ -528,6 +809,589 @@ def delete_client(client_id: int, db: Session = Depends(get_db)):
     return RedirectResponse(url="/clients", status_code=303)
 
 
+@app.get("/api/inn/{inn}")
+def lookup_inn_api(inn: str):
+    clean_inn = re.sub(r"\D", "", inn or "")
+    if len(clean_inn) not in (10, 12):
+        return {"ok": False, "error": "ИНН должен состоять из 10 цифр (ООО) или 12 цифр (ИП)"}
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "X-Requested-With": "XMLHttpRequest",
+        "Referer": "https://egrul.nalog.ru/index.html",
+    }
+
+    try:
+        payload = urllib.parse.urlencode({
+            "vyp3CaptchaToken": "",
+            "page": "",
+            "query": clean_inn,
+            "region": "",
+            "PreventChromeAutocomplete": "",
+        }).encode("utf-8")
+
+        req = urllib.request.Request(
+            "https://egrul.nalog.ru/",
+            data=payload,
+            method="POST",
+            headers={**headers, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            init_data = json.loads(resp.read().decode("utf-8"))
+
+        if init_data.get("captchaRequired"):
+            return {"ok": False, "error": "ФНС временно запросила капчу, заполните вручную"}
+
+        token = init_data.get("t")
+        if not token:
+            return {"ok": False, "error": "Не удалось получить ответ от сервиса ФНС"}
+
+        rows = []
+        for _ in range(5):
+            res_req = urllib.request.Request(
+                f"https://egrul.nalog.ru/search-result/{token}",
+                method="GET",
+                headers=headers,
+            )
+            with urllib.request.urlopen(res_req, timeout=10) as resp:
+                res_data = json.loads(resp.read().decode("utf-8"))
+            if res_data.get("status") == "wait":
+                time.sleep(0.45)
+                continue
+            rows = res_data.get("rows") or []
+            break
+
+        if not rows:
+            return {"ok": False, "error": f"Контрагент с ИНН {clean_inn} не найден в базе ФНС"}
+
+        row = rows[0]
+        kind = (row.get("k") or "").lower()
+        is_ip = (len(clean_inn) == 12) or (kind == "fl")
+
+        if is_ip:
+            client_type = "ИП"
+            raw_name = (row.get("n") or row.get("c") or "").strip()
+            if raw_name and not raw_name.upper().startswith(("ИП ", "ИНДИВИДУАЛЬНЫЙ")):
+                name = "ИП " + raw_name.title()
+            else:
+                name = raw_name
+            kpp = ""
+        else:
+            client_type = "Юридическое лицо"
+            short_name = (row.get("c") or "").strip()
+            full_name = (row.get("n") or "").strip()
+            name = short_name if short_name else full_name
+            kpp = (row.get("p") or "").strip()
+
+        ogrn = (row.get("o") or "").strip()
+        address = (row.get("a") or "").strip()
+        director = (row.get("g") or "").strip()
+
+        return {
+            "ok": True,
+            "client_type": client_type,
+            "name": name,
+            "inn": clean_inn,
+            "kpp": kpp,
+            "ogrn": ogrn,
+            "address": address,
+            "notes": director,
+        }
+    except urllib.error.URLError:
+        return {"ok": False, "error": "Нет подключения к интернету или сервер ФНС недоступен"}
+    except Exception as e:
+        return {"ok": False, "error": f"Ошибка поиска по ИНН: {e}"}
+
+
+# ==================== СКЛАД ЗАПЧАСТЕЙ ====================
+
+def _parse_float(val) -> float:
+    if val is None:
+        return 0.0
+    s = str(val).strip().replace("\xa0", "").replace(" ", "").replace(",", ".")
+    s = re.sub(r"[^0-9.\-]", "", s)
+    try:
+        return float(s) if s else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _read_xlsx_rows(raw_bytes: bytes) -> List[List[str]]:
+    rows_out: List[List[str]] = []
+    with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+        shared_strings: List[str] = []
+        if "xl/sharedStrings.xml" in zf.namelist():
+            ss_root = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+            for si in ss_root.iter():
+                if si.tag.endswith("}si"):
+                    texts = [t.text or "" for t in si.iter() if t.tag.endswith("}t")]
+                    shared_strings.append("".join(texts))
+
+        sheet_files = sorted(
+            name for name in zf.namelist()
+            if name.startswith("xl/worksheets/sheet") and name.endswith(".xml")
+        )
+        if not sheet_files:
+            return rows_out
+
+        sh_root = ET.fromstring(zf.read(sheet_files[0]))
+        for row_el in sh_root.iter():
+            if not row_el.tag.endswith("}row"):
+                continue
+            row_map = {}
+            max_col = -1
+            for c_el in row_el:
+                if not c_el.tag.endswith("}c"):
+                    continue
+                ref = c_el.attrib.get("r", "")
+                col_letters = re.sub(r"[^A-Z]", "", ref.upper())
+                col_idx = 0
+                for ch in col_letters:
+                    col_idx = col_idx * 26 + (ord(ch) - ord("A") + 1)
+                col_idx = col_idx - 1 if col_idx > 0 else (max_col + 1)
+                max_col = max(max_col, col_idx)
+
+                cell_type = c_el.attrib.get("t", "")
+                val_text = ""
+                if cell_type == "inlineStr":
+                    val_text = "".join(t.text or "" for t in c_el.iter() if t.tag.endswith("}t"))
+                else:
+                    v_el = next((ch for ch in c_el if ch.tag.endswith("}v")), None)
+                    if v_el is not None and v_el.text is not None:
+                        if cell_type == "s" and v_el.text.isdigit():
+                            idx = int(v_el.text)
+                            val_text = shared_strings[idx] if idx < len(shared_strings) else ""
+                        else:
+                            val_text = v_el.text
+                row_map[col_idx] = val_text.strip()
+
+            if max_col >= 0:
+                rows_out.append([row_map.get(i, "") for i in range(max_col + 1)])
+    return rows_out
+
+
+@app.get("/warehouse", response_class=HTMLResponse)
+def warehouse_page(
+    request: Request,
+    q: Optional[str] = None,
+    category: Optional[str] = None,
+    filter_mode: Optional[str] = None,
+    msg: str = "",
+    err: str = "",
+    db: Session = Depends(get_db),
+):
+    all_parts = db.query(models.Part).order_by(models.Part.is_controlled.desc(), models.Part.name.asc()).all()
+
+    total_sku = len(all_parts)
+    total_units = round(sum(max(p.quantity or 0.0, 0.0) for p in all_parts), 2)
+    total_buy_value = round(sum(max(p.quantity or 0.0, 0.0) * (p.buy_price or 0.0) for p in all_parts), 2)
+    total_sell_value = round(sum(max(p.quantity or 0.0, 0.0) * (p.sell_price or 0.0) for p in all_parts), 2)
+    controlled_count = sum(1 for p in all_parts if p.is_controlled)
+    reorder_count = sum(1 for p in all_parts if p.needs_reorder)
+
+    q_clean = (q or "").strip().lower()
+    mode = filter_mode or "all"
+    filtered = []
+    for p in all_parts:
+        if category and p.category != category:
+            continue
+        if mode == "controlled" and not p.is_controlled:
+            continue
+        if mode == "reorder" and not p.needs_reorder:
+            continue
+        if mode == "in_stock" and (p.quantity or 0.0) <= 0:
+            continue
+        if q_clean:
+            haystack = f"{p.internal_code} {p.sku} {p.name} {p.category} {p.last_invoice_number} {p.location}".lower()
+            if q_clean not in haystack:
+                continue
+        filtered.append(p)
+
+    movements = db.query(models.StockMovement).order_by(
+        models.StockMovement.move_date.desc(), models.StockMovement.id.desc()
+    ).limit(40).all()
+
+    parts_json = [
+        {
+            "id": p.id,
+            "internal_code": p.internal_code or "",
+            "sku": p.sku or "",
+            "name": p.name,
+            "category": p.category or "Запчасти",
+            "unit": p.unit or "шт",
+            "quantity": p.quantity or 0.0,
+            "min_quantity": p.min_quantity or 0.0,
+            "is_controlled": bool(p.is_controlled),
+            "buy_price": p.buy_price or 0.0,
+            "sell_price": p.sell_price or 0.0,
+            "location": p.location or "",
+        }
+        for p in all_parts
+    ]
+
+    return templates.TemplateResponse(
+        request=request,
+        name="warehouse.html",
+        context={
+            "page_title": "Склад запчастей",
+            "active": "warehouse",
+            "parts": filtered,
+            "all_parts": all_parts,
+            "parts_json": parts_json,
+            "movements": movements,
+            "categories": models.PART_CATEGORIES,
+            "accounts": models.ACCOUNTS,
+            "current_category": category or "",
+            "filter_mode": mode,
+            "search_q": q or "",
+            "total_sku": total_sku,
+            "total_units": total_units,
+            "total_buy_value": total_buy_value,
+            "total_sell_value": total_sell_value,
+            "controlled_count": controlled_count,
+            "reorder_count": reorder_count,
+            "today": date.today().isoformat(),
+            "next_internal_code": generate_internal_code(db),
+            "msg": msg,
+            "err": err,
+        },
+    )
+
+
+@app.post("/warehouse/receive")
+def warehouse_receive(
+    supply_date: date = Form(...),
+    payment_method: str = Form("Безналичный расчет"),
+    invoice_number: str = Form(""),
+    supplier: str = Form(""),
+    existing_part_id: Optional[str] = Form(None),
+    internal_code: str = Form(""),
+    sku: str = Form(""),
+    name: str = Form(""),
+    category: str = Form("Запчасти"),
+    unit: str = Form("шт"),
+    quantity: float = Form(...),
+    buy_price: float = Form(0.0),
+    sell_price: float = Form(0.0),
+    min_quantity: float = Form(0.0),
+    is_controlled: Optional[str] = Form(None),
+    location: str = Form(""),
+    record_dds: Optional[str] = Form(None),
+    dds_account: str = Form("Расчетный счет"),
+    comment: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    qty = round(float(quantity or 0.0), 3)
+    if qty <= 0:
+        return RedirectResponse(url=f"/warehouse?{urlencode({'err': 'Количество прихода должно быть больше 0'})}", status_code=303)
+
+    part = None
+    if existing_part_id and existing_part_id.isdigit():
+        part = db.query(models.Part).filter(models.Part.id == int(existing_part_id)).first()
+
+    if not part:
+        clean_int = internal_code.strip().upper()
+        clean_sku = sku.strip().upper()
+        clean_name = name.strip()
+        if clean_int:
+            part = db.query(models.Part).filter(models.Part.internal_code == clean_int).first()
+        if not part and clean_sku:
+            part = db.query(models.Part).filter(models.Part.sku == clean_sku).first()
+        if not part and clean_name:
+            part = db.query(models.Part).filter(models.Part.name == clean_name).first()
+
+    if not part:
+        if not name.strip():
+            return RedirectResponse(url=f"/warehouse?{urlencode({'err': 'Укажите наименование товара или выберите позицию из списка'})}", status_code=303)
+        final_int_code = internal_code.strip().upper() or generate_internal_code(db)
+        part = models.Part(
+            internal_code=final_int_code,
+            sku=sku.strip().upper(),
+            name=name.strip(),
+            category=category.strip() or "Запчасти",
+            unit=unit.strip() or "шт",
+            quantity=0.0,
+            min_quantity=round(float(min_quantity or 0.0), 3),
+            is_controlled=(is_controlled == "1"),
+            buy_price=round(float(buy_price or 0.0), 2),
+            sell_price=round(float(sell_price or 0.0), 2),
+            location=location.strip(),
+        )
+        db.add(part)
+        db.flush()
+    else:
+        if internal_code.strip():
+            part.internal_code = internal_code.strip().upper()
+        elif not part.internal_code:
+            part.internal_code = generate_internal_code(db)
+        if sku.strip():
+            part.sku = sku.strip().upper()
+        if buy_price > 0:
+            part.buy_price = round(float(buy_price), 2)
+        if sell_price > 0:
+            part.sell_price = round(float(sell_price), 2)
+        if min_quantity > 0:
+            part.min_quantity = round(float(min_quantity), 3)
+        if is_controlled == "1":
+            part.is_controlled = True
+        if location.strip():
+            part.location = location.strip()
+
+    part.quantity = round((part.quantity or 0.0) + qty, 3)
+    part.last_supply_date = supply_date
+    if invoice_number.strip():
+        part.last_invoice_number = invoice_number.strip()
+
+    tx_id = None
+    total_buy = round(qty * float(buy_price or part.buy_price or 0.0), 2)
+    if record_dds == "1" and total_buy > 0:
+        inv_part = f" (накл. № {invoice_number.strip()})" if invoice_number.strip() else ""
+        sup_part = f" от {supplier.strip()}" if supplier.strip() else ""
+        desc = f"Закупка на склад{inv_part}{sup_part}: {part.name} × {format_qty(qty)} {part.unit}"
+        tx = models.Transaction(
+            tx_date=supply_date,
+            account=dds_account,
+            tx_type="Расход",
+            amount=total_buy,
+            category="Запчасти",
+            description=desc,
+        )
+        db.add(tx)
+        db.flush()
+        tx_id = tx.id
+
+    db.add(models.StockMovement(
+        part_id=part.id,
+        move_date=supply_date,
+        move_type="Приход",
+        quantity=qty,
+        buy_price=round(float(buy_price or part.buy_price or 0.0), 2),
+        sell_price=round(float(sell_price or part.sell_price or 0.0), 2),
+        payment_method=payment_method,
+        invoice_number=invoice_number.strip(),
+        supplier=supplier.strip(),
+        transaction_id=tx_id,
+        comment=comment.strip(),
+    ))
+    db.commit()
+    return RedirectResponse(url=f"/warehouse?{urlencode({'msg': f'Приход оформлен: {part.name} (+{format_qty(qty)} {part.unit})'})}", status_code=303)
+
+
+@app.post("/warehouse/{part_id}/edit")
+def warehouse_edit_part(
+    part_id: int,
+    internal_code: str = Form(""),
+    sku: str = Form(""),
+    name: str = Form(...),
+    category: str = Form("Запчасти"),
+    unit: str = Form("шт"),
+    quantity: float = Form(0.0),
+    min_quantity: float = Form(0.0),
+    is_controlled: Optional[str] = Form(None),
+    buy_price: float = Form(0.0),
+    sell_price: float = Form(0.0),
+    last_supply_date: str = Form(""),
+    last_invoice_number: str = Form(""),
+    location: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    part = db.query(models.Part).filter(models.Part.id == part_id).first()
+    if part and name.strip():
+        part.internal_code = internal_code.strip().upper() or part.internal_code or generate_internal_code(db)
+        part.sku = sku.strip().upper()
+        part.name = name.strip()
+        part.category = category.strip() or "Запчасти"
+        part.unit = unit.strip() or "шт"
+        part.quantity = round(float(quantity or 0.0), 3)
+        part.min_quantity = round(float(min_quantity or 0.0), 3)
+        part.is_controlled = (is_controlled == "1")
+        part.buy_price = round(float(buy_price or 0.0), 2)
+        part.sell_price = round(float(sell_price or 0.0), 2)
+        parsed_d = parse_opt_date(last_supply_date)
+        if parsed_d:
+            part.last_supply_date = parsed_d
+        part.last_invoice_number = last_invoice_number.strip()
+        part.location = location.strip()
+        db.commit()
+    return RedirectResponse(url="/warehouse", status_code=303)
+
+
+@app.post("/warehouse/{part_id}/toggle-control")
+def warehouse_toggle_control(part_id: int, db: Session = Depends(get_db)):
+    part = db.query(models.Part).filter(models.Part.id == part_id).first()
+    if part:
+        part.is_controlled = not bool(part.is_controlled)
+        if part.is_controlled and (part.min_quantity or 0.0) <= 0:
+            part.min_quantity = 1.0
+        db.commit()
+    return RedirectResponse(url="/warehouse", status_code=303)
+
+
+@app.post("/warehouse/{part_id}/writeoff")
+def warehouse_writeoff(
+    part_id: int,
+    move_date: date = Form(...),
+    quantity: float = Form(...),
+    comment: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    part = db.query(models.Part).filter(models.Part.id == part_id).first()
+    qty = round(float(quantity or 0.0), 3)
+    if part and qty > 0:
+        part.quantity = round((part.quantity or 0.0) - qty, 3)
+        db.add(models.StockMovement(
+            part_id=part.id,
+            move_date=move_date,
+            move_type="Списание",
+            quantity=qty,
+            buy_price=part.buy_price or 0.0,
+            sell_price=part.sell_price or 0.0,
+            comment=comment.strip() or "Ручное списание со склада",
+        ))
+        db.commit()
+    return RedirectResponse(url="/warehouse", status_code=303)
+
+
+@app.post("/warehouse/{part_id}/delete")
+def warehouse_delete_part(part_id: int, db: Session = Depends(get_db)):
+    part = db.query(models.Part).filter(models.Part.id == part_id).first()
+    if part:
+        used_in_orders = db.query(models.OrderItem).filter(models.OrderItem.part_id == part.id).count()
+        if used_in_orders > 0:
+            return RedirectResponse(
+                url=f"/warehouse?{urlencode({'err': 'Нельзя удалить позицию, которая уже привязана к заказ-нарядам'})}",
+                status_code=303,
+            )
+        db.delete(part)
+        db.commit()
+    return RedirectResponse(url="/warehouse", status_code=303)
+
+
+@app.post("/warehouse/import")
+async def warehouse_import(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    raw = await file.read()
+    filename = (file.filename or "").lower()
+    rows: List[List[str]] = []
+
+    try:
+        if filename.endswith(".xlsx"):
+            rows = _read_xlsx_rows(raw)
+        else:
+            text_data = None
+            for enc in ("utf-8-sig", "cp1251", "utf-8"):
+                try:
+                    text_data = raw.decode(enc)
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if text_data is None:
+                return RedirectResponse(url=f"/warehouse?{urlencode({'err': 'Не удалось прочитать кодировку файла'})}", status_code=303)
+            delim = ";" if text_data.count(";") >= text_data.count(",") else ","
+            rows = list(csv.reader(io.StringIO(text_data), delimiter=delim))
+    except Exception as e:
+        return RedirectResponse(url=f"/warehouse?{urlencode({'err': f'Ошибка чтения файла: {e}'})}", status_code=303)
+
+    if len(rows) < 2:
+        return RedirectResponse(url=f"/warehouse?{urlencode({'err': 'Файл пуст или не содержит строк данных'})}", status_code=303)
+
+    header = [c.strip().lower() for c in rows[0]]
+
+    def find_col(keywords, default_idx):
+        for idx, h in enumerate(header):
+            if any(k in h for k in keywords):
+                return idx
+        return default_idx
+
+    idx_int = find_col(["внутр", "код", "internal"], -1)
+    idx_sku = find_col(["артикул", "sku", "номер"], 0)
+    idx_name = find_col(["наимен", "назван", "товар", "запчаст"], 1)
+    idx_qty = find_col(["колич", "остат", "кол-во", "qty"], 2)
+    idx_buy = find_col(["закуп", "покуп", "себест", "вход"], 3)
+    idx_sell = find_col(["продаж", "розниц", "цена"], 4)
+    idx_min = find_col(["мин", "порог", "контрол"], -1)
+
+    imported = 0
+    for r in rows[1:]:
+        if not r or len(r) <= idx_name:
+            continue
+        p_name = r[idx_name].strip()
+        if not p_name:
+            continue
+        p_sku = r[idx_sku].strip().upper() if 0 <= idx_sku < len(r) else ""
+        p_int = r[idx_int].strip().upper() if 0 <= idx_int < len(r) else ""
+        p_qty = _parse_float(r[idx_qty]) if 0 <= idx_qty < len(r) else 0.0
+        p_buy = _parse_float(r[idx_buy]) if 0 <= idx_buy < len(r) else 0.0
+        p_sell = _parse_float(r[idx_sell]) if 0 <= idx_sell < len(r) else round(p_buy * 1.15, 2)
+        p_min = _parse_float(r[idx_min]) if 0 <= idx_min < len(r) else 0.0
+
+        existing = None
+        if p_int:
+            existing = db.query(models.Part).filter(models.Part.internal_code == p_int).first()
+        if not existing and p_sku:
+            existing = db.query(models.Part).filter(models.Part.sku == p_sku).first()
+        if not existing:
+            existing = db.query(models.Part).filter(models.Part.name == p_name).first()
+
+        if existing:
+            if p_int:
+                existing.internal_code = p_int
+            if p_sku:
+                existing.sku = p_sku
+            existing.quantity = round((existing.quantity or 0.0) + p_qty, 3)
+            if p_buy > 0:
+                existing.buy_price = p_buy
+            if p_sell > 0:
+                existing.sell_price = p_sell
+            if p_min > 0:
+                existing.min_quantity = p_min
+                existing.is_controlled = True
+        else:
+            db.add(models.Part(
+                internal_code=p_int or generate_internal_code(db),
+                sku=p_sku,
+                name=p_name,
+                quantity=p_qty,
+                buy_price=p_buy,
+                sell_price=p_sell,
+                min_quantity=p_min,
+                is_controlled=(p_min > 0),
+                last_supply_date=date.today(),
+            ))
+            db.flush()
+        imported += 1
+
+    db.commit()
+    return RedirectResponse(url=f"/warehouse?{urlencode({'msg': f'Импортировано позиций: {imported}'})}", status_code=303)
+
+
+@app.get("/warehouse/print", response_class=HTMLResponse)
+def warehouse_print(request: Request, mode: str = "all", db: Session = Depends(get_db)):
+    all_parts = db.query(models.Part).order_by(models.Part.internal_code.asc(), models.Part.name.asc()).all()
+    if mode == "controlled":
+        parts = [p for p in all_parts if p.is_controlled]
+        title_suffix = "Контролируемые позиции"
+    elif mode == "reorder":
+        parts = [p for p in all_parts if p.needs_reorder]
+        title_suffix = "Позиции к заказу (дефицит)"
+    elif mode == "in_stock":
+        parts = [p for p in all_parts if (p.quantity or 0.0) > 0]
+        title_suffix = "Только позиции в наличии"
+    else:
+        parts = all_parts
+        title_suffix = "Полная ведомость остатков"
+
+    return templates.TemplateResponse(
+        request=request,
+        name="print_warehouse.html",
+        context={
+            "parts": parts,
+            "title_suffix": title_suffix,
+            "today_str": date.today().strftime("%d.%m.%Y"),
+        },
+    )
+
+
 # ==================== ЗАКАЗ-НАРЯДЫ И ПЕЧАТЬ ====================
 
 @app.get("/orders", response_class=HTMLResponse)
@@ -538,6 +1402,7 @@ def orders_page(request: Request, status: Optional[str] = None, db: Session = De
     orders = query.all()
     masters = db.query(models.Master).filter(models.Master.is_active == True).all()
     clients = db.query(models.Client).order_by(models.Client.name.asc()).all()
+    parts = db.query(models.Part).order_by(models.Part.name.asc()).all()
 
     clients_data = []
     for c in clients:
@@ -558,6 +1423,20 @@ def orders_page(request: Request, status: Optional[str] = None, db: Session = De
             ],
         })
 
+    parts_data = [
+        {
+            "id": p.id,
+            "internal_code": p.internal_code or "",
+            "sku": p.sku or "",
+            "name": p.name,
+            "unit": p.unit or "шт",
+            "quantity": p.quantity or 0.0,
+            "buy_price": p.buy_price or 0.0,
+            "sell_price": p.sell_price or 0.0,
+        }
+        for p in parts
+    ]
+
     return templates.TemplateResponse(
         request=request,
         name="orders.html",
@@ -568,6 +1447,8 @@ def orders_page(request: Request, status: Optional[str] = None, db: Session = De
             "masters": masters,
             "clients": clients,
             "clients_data": clients_data,
+            "parts": parts,
+            "parts_data": parts_data,
             "client_types": models.CLIENT_TYPES,
             "statuses": models.ORDER_STATUSES,
             "accounts": models.ACCOUNTS,
@@ -578,7 +1459,7 @@ def orders_page(request: Request, status: Optional[str] = None, db: Session = De
 
 @app.post("/orders/create")
 def create_order(
-    client_mode: str = Form("none"),  # existing / new / none
+    client_mode: str = Form("none"),
     client_id: Optional[str] = Form(None),
     car_select_id: Optional[str] = Form(None),
     new_client_type: str = Form("Физлицо"),
@@ -595,15 +1476,19 @@ def create_order(
     mileage: str = Form(""),
     complaint: str = Form(""),
     master_id: int = Form(...),
-    master_percent: float = Form(40.0),
-    discount_percent: float = Form(0.0),
+    master_percent: str = Form("40"),
+    discount_percent: str = Form("0"),
     status: str = Form("В работе"),
     payment_account: str = Form("Расчетный счет"),
     work_name: List[str] = Form([]),
+    work_price: List[str] = Form([]),
+    work_qty: List[str] = Form([]),
+    part_source: List[str] = Form([]),
+    part_id: List[str] = Form([]),
     part_name: List[str] = Form([]),
-    work_price: List[float] = Form([]),
-    part_buy_price: List[float] = Form([]),
-    part_sell_price: List[float] = Form([]),
+    part_qty: List[str] = Form([]),
+    part_buy_price: List[str] = Form([]),
+    part_sell_price: List[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     resolved_client_id = None
@@ -673,8 +1558,8 @@ def create_order(
         mileage=mileage.strip(),
         complaint=complaint.strip(),
         master_id=master_id,
-        master_percent=master_percent,
-        discount_percent=discount_percent,
+        master_percent=_parse_float(master_percent),
+        discount_percent=_parse_float(discount_percent),
         status=status,
         payment_account=payment_account,
         paid_date=date.today() if status == "Оплачено" else None,
@@ -683,18 +1568,74 @@ def create_order(
     db.flush()
 
     for i in range(len(work_name)):
-        if work_name[i].strip() or (i < len(part_name) and part_name[i].strip()):
+        w_name = work_name[i].strip()
+        w_price = _parse_float(work_price[i]) if i < len(work_price) else 0.0
+        w_qty_raw = _parse_float(work_qty[i]) if i < len(work_qty) else 1.0
+        w_qty = w_qty_raw if w_qty_raw > 0 else 1.0
+        if w_name or w_price > 0:
             db.add(models.OrderItem(
                 order_id=order.id,
-                work_name=work_name[i].strip(),
-                part_name=part_name[i].strip() if i < len(part_name) else "",
-                work_price=work_price[i] if i < len(work_price) else 0.0,
-                part_buy_price=part_buy_price[i] if i < len(part_buy_price) else 0.0,
-                part_sell_price=part_sell_price[i] if i < len(part_sell_price) else 0.0,
+                work_name=w_name or "Работы по ремонту",
+                work_qty=w_qty,
+                work_price=w_price,
+                part_name="",
+                part_qty=0.0,
+                part_buy_price=0.0,
+                part_sell_price=0.0,
+                is_client_part=False,
             ))
+
+    max_parts = max(len(part_source), len(part_name), len(part_id))
+    for i in range(max_parts):
+        src = part_source[i].strip() if i < len(part_source) else "warehouse"
+        p_id_raw = part_id[i].strip() if i < len(part_id) else ""
+        p_name = part_name[i].strip() if i < len(part_name) else ""
+        p_qty_raw = _parse_float(part_qty[i]) if i < len(part_qty) else 1.0
+        p_qty = p_qty_raw if p_qty_raw > 0 else 1.0
+        p_buy = _parse_float(part_buy_price[i]) if i < len(part_buy_price) else 0.0
+        p_sell = _parse_float(part_sell_price[i]) if i < len(part_sell_price) else 0.0
+
+        is_client = (src == "client")
+        resolved_part_id = None
+
+        if is_client:
+            p_buy = 0.0
+            p_sell = 0.0
+            if not p_name:
+                continue
+        elif src == "warehouse":
+            resolved_part_id = int(p_id_raw) if p_id_raw.isdigit() else None
+            if resolved_part_id:
+                wh_part = db.query(models.Part).filter(models.Part.id == resolved_part_id).first()
+                if wh_part:
+                    if not p_name:
+                        p_name = wh_part.name
+                    if p_buy <= 0:
+                        p_buy = wh_part.buy_price or 0.0
+                    if p_sell <= 0:
+                        p_sell = wh_part.sell_price or 0.0
+            if not p_name and not resolved_part_id:
+                continue
+        else:
+            if not p_name and p_sell <= 0:
+                continue
+
+        db.add(models.OrderItem(
+            order_id=order.id,
+            part_id=resolved_part_id,
+            work_name="",
+            work_qty=0.0,
+            work_price=0.0,
+            part_name=p_name or "Запчасть",
+            part_qty=p_qty,
+            part_buy_price=p_buy,
+            part_sell_price=p_sell,
+            is_client_part=is_client,
+        ))
 
     db.flush()
     db.refresh(order)
+    sync_order_stock(db, order)
     sync_order_payment_tx(db, order)
     db.commit()
     return RedirectResponse(url="/orders", status_code=303)
@@ -705,6 +1646,7 @@ def update_order_status(order_id: int, status: str = Form(...), db: Session = De
     order = db.query(models.Order).filter(models.Order.id == order_id).first()
     if order:
         order.status = status
+        sync_order_stock(db, order)
         sync_order_payment_tx(db, order)
         db.commit()
     return RedirectResponse(url="/orders", status_code=303)

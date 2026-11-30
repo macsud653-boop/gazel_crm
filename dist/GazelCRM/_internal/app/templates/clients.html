@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <h1>Клиенты и автопарк</h1>
+  <button class="btn btn-primary" onclick="document.getElementById('add-client-card').style.display='block'">
+    + Новый клиент
+  </button>
+</div>
+
+<div id="add-client-card" class="card" style="display:none;">
+  <h3 style="margin-bottom:14px;">Добавить клиента</h3>
+  <form method="post" action="/clients/add">
+    <div style="padding:12px 14px; border-radius:12px; background:rgba(56,189,248,0.08); border:1px solid rgba(125,211,252,0.28); margin-bottom:14px;">
+      <div style="font-size:12px; font-weight:600; margin-bottom:6px; color:#bae6fd;">Заполнение реквизитов автоматически по ИНН (ФНС)</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <input type="text" id="client-inn-search" placeholder="Введите 10 или 12 цифр ИНН..." style="max-width:260px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); fillClientByInn();}">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-fill-client-inn" onclick="fillClientByInn()">🔍 Заполнить по ИНН</button>
+        <span id="client-inn-status" style="font-size:12px; color:var(--text-muted);"></span>
+      </div>
+    </div>
+
+    <div class="form-grid">
+      <div>
+        <label>Тип клиента</label>
+        <select name="client_type" id="c-client-type">
+          {% for ct in client_types %}
+          <option value="{{ ct }}">{{ ct }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>ФИО / Наименование ООО или ИП *</label>
+        <input type="text" name="name" id="c-name" required placeholder='Например: ООО "АВТОЛИГА+"'>
+      </div>
+      <div>
+        <label>ИНН</label>
+        <input type="text" name="inn" id="c-inn" placeholder="7807375378">
+      </div>
+      <div>
+        <label>КПП (для юрлиц)</label>
+        <input type="text" name="kpp" id="c-kpp" placeholder="780501001">
+      </div>
+      <div>
+        <label>ОГРН / ОГРНИП</label>
+        <input type="text" name="ogrn" id="c-ogrn" placeholder="Необязательно">
+      </div>
+      <div>
+        <label>Телефон</label>
+        <input type="text" name="phone" id="c-phone" placeholder="+7 (921) 380-67-33">
+      </div>
+      <div>
+        <label>Юридический / фактический адрес</label>
+        <input type="text" name="address" id="c-address" placeholder="г. Санкт-Петербург...">
+      </div>
+      <div>
+        <label>Банковские реквизиты</label>
+        <input type="text" name="bank_details" id="c-bank" placeholder="Р/с, БИК, Банк">
+      </div>
+      <div>
+        <label>Заметки / Руководитель</label>
+        <input type="text" name="notes" id="c-notes" placeholder="Контактное лицо, примечание">
+      </div>
+    </div>
+
+    <h4 style="margin:12px 0 8px; font-size:14px;">Первый автомобиль клиента (необязательно)</h4>
+    <div class="form-grid">
+      <div>
+        <label>Госномер</label>
+        <input type="text" name="car_number" placeholder="С465ХО198">
+      </div>
+      <div>
+        <label>Марка и модель</label>
+        <input type="text" name="car_model" placeholder="ГАЗ ГАЗЕЛЬ Next">
+      </div>
+      <div>
+        <label>VIN-номер</label>
+        <input type="text" name="vin" placeholder="XU42824DHM0000559">
+      </div>
+      <div>
+        <label>Год выпуска</label>
+        <input type="text" name="car_year" placeholder="2022">
+      </div>
+      <div>
+        <label>Цвет</label>
+        <input type="text" name="car_color" placeholder="Белый">
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px;">
+      <button type="submit" class="btn btn-primary">Сохранить клиента</button>
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('add-client-card').style.display='none'">Отмена</button>
+    </div>
+  </form>
+</div>
+
+<div class="card" style="padding:14px 18px;">
+  <form method="get" action="/clients" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+    <div style="min-width:170px;">
+      <label>Тип клиента</label>
+      <select name="client_type" onchange="this.form.submit()">
+        <option value="">Все типы</option>
+        {% for ct in client_types %}
+        <option value="{{ ct }}" {% if current_type == ct %}selected{% endif %}>{{ ct }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="flex:1; min-width:220px;">
+      <label>Поиск (название, ИНН, телефон, госномер, VIN)</label>
+      <input type="text" name="q" value="{{ search_q }}" placeholder="Поиск клиента или машины...">
+    </div>
+    <button type="submit" class="btn btn-primary">Найти</button>
+    <a href="/clients" class="btn btn-secondary">Сброс</a>
+  </form>
+</div>
+
+{% for c in clients %}
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+    <div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h3 style="margin:0;">{{ c.name }}</h3>
+        <span class="badge">{{ c.client_type }}</span>
+        {% if c.debt_total > 0 %}
+        <span class="badge badge-wait">Долг: {{ c.debt_total|rub }}</span>
+        {% endif %}
+      </div>
+      <div class="text-muted" style="margin-top:4px;">
+        {% if c.inn %}ИНН: {{ c.inn }}{% endif %}
+        {% if c.kpp %} • КПП: {{ c.kpp }}{% endif %}
+        {% if c.phone %} • Тел: {{ c.phone }}{% endif %}
+        {% if c.address %} • Адрес: {{ c.address }}{% endif %}
+      </div>
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('add-car-{{ c.id }}').style.display='block'">+ Добавить авто</button>
+      <form method="post" action="/clients/{{ c.id }}/delete" onsubmit="return confirm('Удалить клиента из справочника?');" style="margin:0;">
+        <button type="submit" class="btn btn-danger btn-sm">×</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="add-car-{{ c.id }}" style="display:none; padding:12px; border:1px solid rgba(255,255,255,0.12); border-radius:12px; margin-bottom:12px;">
+    <form method="post" action="/clients/{{ c.id }}/cars/add" class="form-grid" style="margin-bottom:0; align-items:end;">
+      <div><label>Госномер *</label><input type="text" name="car_number" required placeholder="А978ТС778"></div>
+      <div><label>Модель</label><input type="text" name="car_model" placeholder="ГАЗ ГАЗЕЛЬ Next"></div>
+      <div><label>VIN</label><input type="text" name="vin" placeholder="VIN"></div>
+      <div><label>Год</label><input type="text" name="year" placeholder="2021"></div>
+      <div><label>Цвет</label><input type="text" name="color" placeholder="Белый"></div>
+      <div style="display:flex; gap:6px;">
+        <button type="submit" class="btn btn-primary btn-sm">Сохранить</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('add-car-{{ c.id }}').style.display='none'">Отмена</button>
+      </div>
+    </form>
+  </div>
+
+  {% if c.cars %}
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    {% for car in c.cars %}
+    <div style="padding:8px 12px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); font-size:13px;">
+      <strong>{{ car.car_number }}</strong>
+      {% if car.car_model %} — {{ car.car_model }}{% endif %}
+      {% if car.vin %}<span class="text-muted"> • VIN: {{ car.vin }}</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="text-muted">Автомобили пока не добавлены</div>
+  {% endif %}
+</div>
+{% else %}
+<div class="card" style="text-align:center; color:var(--muted); padding:28px;">
+  Клиентов пока нет — нажми «+ Новый клиент» или создай клиента прямо при оформлении заказ-наряда.
+</div>
+{% endfor %}
+
+<script>
+async function fillClientByInn() {
+  const searchVal = (document.getElementById('client-inn-search').value || document.getElementById('c-inn').value || '').trim();
+  const statusEl = document.getElementById('client-inn-status');
+  const btn = document.getElementById('btn-fill-client-inn');
+
+  if (!searchVal) {
+    statusEl.style.color = '#fca5a5';
+    statusEl.textContent = 'Введите ИНН';
+    return;
+  }
+
+  btn.disabled = true;
+  statusEl.style.color = '#94a3b8';
+  statusEl.textContent = 'Запрос в ФНС...';
+
+  try {
+    const res = await fetch('/api/inn/' + encodeURIComponent(searchVal));
+    const data = await res.json();
+    if (!data.ok) {
+      statusEl.style.color = '#fca5a5';
+      statusEl.textContent = data.error || 'Не найдено';
+    } else {
+      document.getElementById('c-client-type').value = data.client_type;
+      document.getElementById('c-name').value = data.name || '';
+      document.getElementById('c-inn').value = data.inn || searchVal;
+      document.getElementById('c-kpp').value = data.kpp || '';
+      document.getElementById('c-ogrn').value = data.ogrn || '';
+      document.getElementById('c-address').value = data.address || '';
+      if (data.notes && !document.getElementById('c-notes').value) {
+        document.getElementById('c-notes').value = data.notes;
+      }
+      statusEl.style.color = '#6ee7b7';
+      statusEl.textContent = '✓ Реквизиты заполнены (' + data.client_type + ')';
+    }
+  } catch (e) {
+    statusEl.style.color = '#fca5a5';
+    statusEl.textContent = 'Ошибка соединения с сервером';
+  } finally {
+    btn.disabled = false;
+  }
+}
+</script>
+{% endblock %}
