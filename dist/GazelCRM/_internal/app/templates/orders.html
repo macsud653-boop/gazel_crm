@@ -102,6 +102,20 @@
     color: #fbbf24;
     font-variant-numeric: tabular-nums;
   }
+  .nowrap-cell {
+    white-space: nowrap;
+  }
+  .edit-mode-banner {
+    display: none;
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    border-radius: 11px;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.42);
+    color: #fde68a;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
   @media (max-width: 980px) {
     .work-grid-head, .part-grid-head { display: none; }
     .work-row, .part-row { grid-template-columns: 1fr 1fr; }
@@ -110,14 +124,20 @@
 
 <div class="header">
   <h1>Заказ-наряды</h1>
-  <button class="btn btn-primary" onclick="document.getElementById('new-order-card').style.display='block'">
+  <button class="btn btn-primary" onclick="openNewOrderForm()">
     + Добавить заказ-наряд
   </button>
 </div>
 
 <div id="new-order-card" class="card" style="display: none;">
-  <h3 style="margin-bottom: 14px;">Новый заказ-наряд</h3>
-  <form method="post" action="/orders/create">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+    <h3 id="order-form-title" style="margin:0;">Новый заказ-наряд</h3>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="closeOrderForm()">× Закрыть</button>
+  </div>
+
+  <div id="edit-mode-banner" class="edit-mode-banner"></div>
+
+  <form method="post" action="/orders/create" id="order-main-form">
     <input type="hidden" name="client_mode" id="client-mode-input" value="existing">
 
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
@@ -190,6 +210,10 @@
 
     <!-- Данные автомобиля и обращения -->
     <div class="form-grid">
+      <div id="order-date-wrap" style="display:none;">
+        <label>Дата заказ-наряда</label>
+        <input type="date" name="created_date" id="order-created-date">
+      </div>
       <div>
         <label>Госномер *</label>
         <input type="text" name="car_number" id="order-car-number" placeholder="А369КМ778" required>
@@ -204,7 +228,7 @@
       </div>
       <div>
         <label>Пробег (км)</label>
-        <input type="text" name="mileage" placeholder="145 000">
+        <input type="text" name="mileage" id="order-mileage" placeholder="145 000">
       </div>
       <div>
         <label>Мастер</label>
@@ -224,7 +248,7 @@
       </div>
       <div>
         <label>Статус</label>
-        <select name="status">
+        <select name="status" id="order-status-select">
           {% for st in statuses %}
           <option value="{{ st }}">{{ st }}</option>
           {% endfor %}
@@ -232,7 +256,7 @@
       </div>
       <div>
         <label>Счет оплаты</label>
-        <select name="payment_account">
+        <select name="payment_account" id="order-account-select">
           {% for acc in accounts %}
           <option value="{{ acc }}">{{ acc }}</option>
           {% endfor %}
@@ -242,7 +266,7 @@
 
     <div style="margin-bottom: 14px;">
       <label>Причина обращения / жалобы клиента</label>
-      <input type="text" name="complaint" placeholder="Например: замена сайлентблоков, форсунок, ТО">
+      <input type="text" name="complaint" id="order-complaint" placeholder="Например: замена сайлентблоков, форсунок, ТО">
     </div>
 
     <!-- БЛОК 1: РАБОТЫ С УМНОЖЕНИЕМ -->
@@ -260,15 +284,7 @@
         <div></div>
       </div>
 
-      <div id="works-container">
-        <div class="work-row">
-          <input type="text" name="work_name" placeholder="Например: Замена сайлентблоков">
-          <input type="number" step="0.01" min="0" name="work_price" class="work-price-input" placeholder="400" oninput="recalcOrderTotals()">
-          <input type="number" step="0.5" min="0.5" name="work_qty" class="work-qty-input" value="1" placeholder="1" oninput="recalcOrderTotals()">
-          <div class="row-sum-box work-row-sum">0 ₽</div>
-          <button type="button" class="btn btn-secondary btn-sm" style="padding:6px 0;" onclick="addWorkRow()" title="Добавить работу">+</button>
-        </div>
-      </div>
+      <div id="works-container"></div>
     </div>
 
     <!-- БЛОК 2: ЗАПЧАСТИ С МАССОВОЙ И РУЧНОЙ НАЦЕНКОЙ -->
@@ -301,32 +317,7 @@
         <div></div>
       </div>
 
-      <div id="parts-container">
-        <div class="part-row">
-          <select name="part_source" class="part-source-select" onchange="onPartSourceChange(this)">
-            <option value="warehouse">Со склада</option>
-            <option value="client">Запчасть клиента</option>
-            <option value="manual">Вручную / заказ</option>
-          </select>
-          <div>
-            <select name="part_id" class="wh-part-select" onchange="onSelectWarehousePart(this)">
-              <option value="">— Выберите со склада —</option>
-              {% for p in parts %}
-              <option value="{{ p.id }}" data-name="{{ p.name }}" data-buy="{{ p.buy_price }}" data-sell="{{ p.sell_price }}">
-                [{{ p.internal_code or '—' }} | {{ p.sku or '—' }}] {{ p.name }} (ост: {{ p.quantity|qty }} {{ p.unit }})
-              </option>
-              {% endfor %}
-            </select>
-            <input type="text" name="part_name" class="part-name-input" placeholder="Название запчасти" style="display:none;">
-          </div>
-          <input type="number" step="0.5" min="0.5" name="part_qty" class="part-qty-input" value="1" oninput="recalcOrderTotals()">
-          <input type="number" step="0.01" min="0" name="part_buy_price" class="part-buy-input" placeholder="0" oninput="onBuyPriceInput(this)">
-          <input type="number" step="0.5" class="part-markup-input" placeholder="%" title="Наценка на эту позицию (%)" oninput="onRowMarkupInput(this)">
-          <input type="number" step="0.01" min="0" name="part_sell_price" class="part-sell-input" placeholder="0" oninput="onSellPriceInput(this)">
-          <div class="row-sum-box part-row-sum">0 ₽</div>
-          <button type="button" class="btn btn-danger btn-sm" style="padding:6px 0;" onclick="removePartRow(this)" title="Удалить строку">×</button>
-        </div>
-      </div>
+      <div id="parts-container"></div>
     </div>
 
     <!-- ЖИВОЙ ИТОГ И ЭКОНОМИКА ЗАКАЗА -->
@@ -341,12 +332,18 @@
       <div class="summary-grand">Итого: <span id="live-grand-total">0 ₽</span></div>
     </div>
 
-    <div style="display: flex; gap: 10px;">
-      <button type="submit" class="btn btn-amber">Сохранить заказ</button>
-      <button type="button" class="btn btn-secondary" onclick="document.getElementById('new-order-card').style.display='none'">Отмена</button>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div style="display:flex; gap:10px;">
+        <button type="submit" class="btn btn-amber" id="order-submit-btn">Сохранить заказ</button>
+        <button type="button" class="btn btn-secondary" onclick="closeOrderForm()">Отмена</button>
+      </div>
+      <button type="button" class="btn btn-danger btn-sm" id="order-delete-btn" style="display:none;" onclick="deleteCurrentOrder()">🗑 Удалить заказ-наряд</button>
     </div>
   </form>
 </div>
+
+<!-- Отдельная скрытая форма для удаления заказа (чтобы не вкладывать form в form) -->
+<form method="post" action="" id="delete-order-form" style="display:none;"></form>
 
 <div class="filters">
   <a href="/orders" class="filter-pill {% if not current_status %}active{% endif %}">Все</a>
@@ -374,7 +371,7 @@
     <tbody>
       {% for o in orders %}
       <tr>
-        <td>
+        <td class="nowrap-cell">
           <div class="text-muted">ЗН-{{ o.id }}</div>
           <strong>{{ o.car_number }}</strong>
           {% if o.car_model %}<div class="text-muted">{{ o.car_model }}</div>{% endif %}
@@ -387,10 +384,10 @@
           <span class="text-muted">Без карточки</span>
           {% endif %}
         </td>
-        <td>
+        <td class="nowrap-cell">
           <div>{{ o.master.name }}</div>
           <form method="post" action="/orders/{{ o.id }}/percent" style="display:flex; gap:4px; margin-top:4px; align-items:center;">
-            <input type="number" step="0.5" min="0" max="100" name="master_percent" value="{{ o.master_percent }}" style="width:62px; padding:3px 6px; font-size:12px;">
+            <input type="number" step="0.5" min="0" max="100" name="master_percent" value="{{ o.master_percent }}" style="width:58px; padding:3px 6px; font-size:12px;">
             <button type="submit" class="btn btn-secondary btn-sm" style="padding:3px 7px;">%</button>
           </form>
         </td>
@@ -416,7 +413,7 @@
             {% endif %}
           {% endfor %}
         </td>
-        <td>
+        <td class="nowrap-cell">
           {% if o.status == 'Оплачено' %}
           <span class="badge badge-paid">Оплачено</span>
           {% elif o.status == 'Ожидает оплаты' %}
@@ -427,25 +424,29 @@
           <span class="badge badge-work">В работе</span>
           {% endif %}
         </td>
-        <td>
+        <td class="nowrap-cell">
           <strong>{{ o.client_total|rub }}</strong>
           {% if o.discount_percent > 0 %}<div class="text-muted">скидка {{ o.discount_percent|int }}%</div>{% endif %}
         </td>
-        <td>{{ o.master_salary|rub }}</td>
-        <td>{{ o.payment_account }}</td>
-        <td>{{ o.created_date.strftime('%d.%m.%Y') }}</td>
-        <td>
+        <td class="nowrap-cell">{{ o.master_salary|rub }}</td>
+        <td class="nowrap-cell">{{ o.payment_account }}</td>
+        <td class="nowrap-cell">{{ o.created_date.strftime('%d.%m.%Y') }}</td>
+        <td class="nowrap-cell">
           <form method="post" action="/orders/{{ o.id }}/status" style="display:flex; gap:4px; margin-bottom:6px;">
             <select name="status" style="width:auto; padding:4px 6px; font-size:12px;">
               {% for st in statuses %}
               <option value="{{ st }}" {% if o.status == st %}selected{% endif %}>{{ st }}</option>
               {% endfor %}
             </select>
-            <button type="submit" class="btn btn-secondary btn-sm">ОК</button>
+            <button type="submit" class="btn btn-secondary btn-sm" style="padding:4px 8px;">ОК</button>
           </form>
           <div style="display:flex; gap:4px;">
-            <a href="/orders/{{ o.id }}/print/order" target="_blank" class="btn btn-secondary btn-sm" title="Печать Заказ-наряда">🖨 ЗН</a>
-            <a href="/orders/{{ o.id }}/print/upd" target="_blank" class="btn btn-secondary btn-sm" title="Печать УПД (Статус 2)">🖨 УПД</a>
+            {% if request.state.user and request.state.user.role == 'admin' %}
+            <button type="button" class="btn btn-primary btn-sm" style="padding:4px 9px;" onclick="openEditOrder({{ o.id }})" title="Редактировать заказ-наряд">✏</button>
+            {% endif %}
+            <a href="/orders/{{ o.id }}/print/order" target="_blank" class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="Печать Заказ-наряда">🖨 ЗН</a>
+            <a href="/orders/{{ o.id }}/print/upd" target="_blank" class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="Печать УПД (Статус 2)">УПД</a>
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="openMailOrderModal({{ o.id }})" title="Отправить клиенту на почту (PDF) / Яндекс Диск">✉</button>
           </div>
         </td>
       </tr>
@@ -459,6 +460,7 @@
 <script>
 const CLIENTS_DATA = {{ clients_data | tojson }};
 const PARTS_DATA = {{ parts_data | tojson }};
+let editingOrderId = null;
 
 function fmtRubSimple(val) {
   return (val || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
@@ -528,7 +530,7 @@ function filterClientOptions() {
   });
 }
 
-function onSelectClient() {
+function onSelectClient(skipAutoFillCar) {
   const cid = parseInt(document.getElementById('existing-client-select').value || '0', 10);
   const carSel = document.getElementById('existing-car-select');
   carSel.innerHTML = '<option value="">+ Новое авто (вписать вручную ниже)</option>';
@@ -541,10 +543,10 @@ function onSelectClient() {
       opt.dataset.number = car.number;
       opt.dataset.model = car.model;
       opt.dataset.vin = car.vin;
-      if (idx === 0) opt.selected = true;
+      if (idx === 0 && !skipAutoFillCar) opt.selected = true;
       carSel.appendChild(opt);
     });
-    onSelectCar();
+    if (!skipAutoFillCar) onSelectCar();
   }
 }
 
@@ -561,7 +563,7 @@ function onSelectCar() {
 function syncMasterPercent() {
   const select = document.getElementById('master-select');
   const selected = select.options[select.selectedIndex];
-  const percent = selected.getAttribute('data-percent');
+  const percent = selected ? selected.getAttribute('data-percent') : null;
   if (percent !== null) {
     document.getElementById('master-percent-input').value = percent;
   }
@@ -577,22 +579,27 @@ function buildPartOptionsHtml() {
   return html;
 }
 
-function addWorkRow() {
+function addWorkRow(data) {
   const container = document.getElementById('works-container');
   const row = document.createElement('div');
   row.className = 'work-row';
   row.innerHTML = `
-    <input type="text" name="work_name" placeholder="Наименование работы">
+    <input type="text" name="work_name" placeholder="Например: Замена сайлентблоков">
     <input type="number" step="0.01" min="0" name="work_price" class="work-price-input" placeholder="0" oninput="recalcOrderTotals()">
     <input type="number" step="0.5" min="0.5" name="work_qty" class="work-qty-input" value="1" placeholder="1" oninput="recalcOrderTotals()">
     <div class="row-sum-box work-row-sum">0 ₽</div>
     <button type="button" class="btn btn-danger btn-sm" style="padding:6px 0;" onclick="this.parentElement.remove(); recalcOrderTotals();" title="Удалить работу">×</button>
   `;
   container.appendChild(row);
+  if (data) {
+    row.querySelector('input[name="work_name"]').value = data.work_name || '';
+    row.querySelector('.work-price-input').value = data.work_price || 0;
+    row.querySelector('.work-qty-input').value = data.work_qty || 1;
+  }
   recalcOrderTotals();
 }
 
-function addPartRow(defaultSource) {
+function addPartRow(defaultSource, data) {
   const container = document.getElementById('parts-container');
   const row = document.createElement('div');
   row.className = 'part-row';
@@ -615,9 +622,40 @@ function addPartRow(defaultSource) {
   `;
   container.appendChild(row);
   const srcSel = row.querySelector('.part-source-select');
-  if (defaultSource) srcSel.value = defaultSource;
+  const initialSource = (data && data.source) ? data.source : (defaultSource || 'warehouse');
+  srcSel.value = initialSource;
   onPartSourceChange(srcSel);
+
+  if (data) {
+    const whSel = row.querySelector('.wh-part-select');
+    const nameInp = row.querySelector('.part-name-input');
+    const qtyInp = row.querySelector('.part-qty-input');
+    const buyInp = row.querySelector('.part-buy-input');
+    const markupInp = row.querySelector('.part-markup-input');
+    const sellInp = row.querySelector('.part-sell-input');
+
+    if (initialSource === 'warehouse' && data.part_id) {
+      whSel.value = String(data.part_id);
+      if (whSel.value !== String(data.part_id)) {
+        srcSel.value = 'manual';
+        onPartSourceChange(srcSel);
+      }
+    }
+    nameInp.value = data.part_name || '';
+    qtyInp.value = data.part_qty || 1;
+    if (initialSource !== 'client') {
+      const buy = parseFloat(data.part_buy_price || 0) || 0;
+      const sell = parseFloat(data.part_sell_price || 0) || 0;
+      buyInp.value = buy;
+      sellInp.value = sell;
+      if (buy > 0 && sell > 0) {
+        markupInp.value = Math.round(((sell - buy) / buy) * 1000) / 10;
+      }
+    }
+  }
+
   filterWarehouseSelects();
+  recalcOrderTotals();
 }
 
 function removePartRow(btn) {
@@ -813,6 +851,312 @@ function recalcOrderTotals() {
   document.getElementById('live-grand-total').textContent = fmtRubSimple(grandTotal);
 }
 
-document.addEventListener('DOMContentLoaded', recalcOrderTotals);
+function openNewOrderForm() {
+  editingOrderId = null;
+  const form = document.getElementById('order-main-form');
+  form.reset();
+  form.action = '/orders/create';
+
+  document.getElementById('order-form-title').textContent = 'Новый заказ-наряд';
+  document.getElementById('order-submit-btn').textContent = 'Сохранить заказ';
+  document.getElementById('order-delete-btn').style.display = 'none';
+  document.getElementById('order-date-wrap').style.display = 'none';
+  document.getElementById('edit-mode-banner').style.display = 'none';
+  document.getElementById('bulk-markup-input').value = '';
+  document.getElementById('wh-quick-filter').value = '';
+  document.getElementById('client-filter-input').value = '';
+  filterClientOptions();
+
+  setClientMode('existing');
+  onSelectClient(true);
+  syncMasterPercent();
+
+  document.getElementById('works-container').innerHTML = '';
+  document.getElementById('parts-container').innerHTML = '';
+  addWorkRow();
+  addPartRow('warehouse');
+
+  const card = document.getElementById('new-order-card');
+  card.style.display = 'block';
+  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function openEditOrder(orderId) {
+  try {
+    const res = await fetch('/api/orders/' + orderId);
+    const data = await res.json();
+    if (!data.ok) {
+      if (typeof showToast === 'function') showToast(data.error || 'Не удалось загрузить заказ', true);
+      return;
+    }
+
+    const o = data.order;
+    editingOrderId = o.id;
+
+    const form = document.getElementById('order-main-form');
+    form.action = '/orders/' + o.id + '/edit';
+
+    document.getElementById('order-form-title').textContent = `Редактирование заказ-наряда № ЗН-${o.id}`;
+    document.getElementById('order-submit-btn').textContent = 'Сохранить изменения';
+    document.getElementById('order-delete-btn').style.display = 'inline-flex';
+    document.getElementById('order-date-wrap').style.display = 'block';
+    document.getElementById('order-created-date').value = o.created_date || '';
+    document.getElementById('bulk-markup-input').value = '';
+    document.getElementById('wh-quick-filter').value = '';
+    document.getElementById('client-filter-input').value = '';
+    filterClientOptions();
+
+    const banner = document.getElementById('edit-mode-banner');
+    banner.style.display = 'block';
+    banner.textContent = `Режим редактирования ЗН-${o.id} (${o.car_number}). После сохранения остатки склада и сумма в ДДС пересчитаются автоматически.`;
+
+    if (o.client_id) {
+      setClientMode('existing');
+      document.getElementById('existing-client-select').value = o.client_id;
+      onSelectClient(true);
+      if (o.car_id) {
+        document.getElementById('existing-car-select').value = o.car_id;
+      }
+    } else {
+      setClientMode('none');
+      document.getElementById('existing-client-select').value = '';
+      onSelectClient(true);
+    }
+
+    document.getElementById('order-car-number').value = o.car_number || '';
+    document.getElementById('order-car-model').value = o.car_model || '';
+    document.getElementById('order-car-vin').value = o.vin || '';
+    document.getElementById('order-mileage').value = o.mileage || '';
+    document.getElementById('order-complaint').value = o.complaint || '';
+    document.getElementById('master-select').value = o.master_id || '';
+    document.getElementById('master-percent-input').value = o.master_percent ?? 40;
+    document.getElementById('discount-percent-input').value = o.discount_percent ?? 0;
+    document.getElementById('order-status-select').value = o.status || 'В работе';
+    document.getElementById('order-account-select').value = o.payment_account || 'Расчетный счет';
+
+    const worksBox = document.getElementById('works-container');
+    worksBox.innerHTML = '';
+    if (o.works && o.works.length) {
+      o.works.forEach(w => addWorkRow(w));
+    } else {
+      addWorkRow();
+    }
+
+    const partsBox = document.getElementById('parts-container');
+    partsBox.innerHTML = '';
+    if (o.parts && o.parts.length) {
+      o.parts.forEach(p => addPartRow(p.source, p));
+    } else {
+      addPartRow('warehouse');
+    }
+
+    recalcOrderTotals();
+    const card = document.getElementById('new-order-card');
+    card.style.display = 'block';
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Ошибка загрузки заказ-наряда', true);
+  }
+}
+
+function closeOrderForm() {
+  editingOrderId = null;
+  document.getElementById('new-order-card').style.display = 'none';
+}
+
+function deleteCurrentOrder() {
+  if (!editingOrderId) return;
+  if (!confirm(`Удалить заказ-наряд № ЗН-${editingOrderId}? Списанные запчасти вернутся на склад, а оплата по нему будет удалена из ДДС.`)) {
+    return;
+  }
+  const delForm = document.getElementById('delete-order-form');
+  delForm.action = '/orders/' + editingOrderId + '/delete';
+  delForm.submit();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  addWorkRow();
+  addPartRow('warehouse');
+  recalcOrderTotals();
+});
+</script>
+
+<!-- Модальное окно отправки заказ-наряда на Яндекс Почту (PDF) / Яндекс Диск -->
+<div id="mail-order-modal" style="display:none; position:fixed; inset:0; z-index:9990; background:rgba(3,7,14,0.78); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:100%; max-width:640px; margin:0; max-height:92vh; overflow-y:auto; border-color:rgba(245,158,11,0.42) !important;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 id="mail-modal-title" style="margin:0;">✉ Отправка документов клиенту</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeMailOrderModal()">×</button>
+    </div>
+
+    <div class="form-grid" style="margin-bottom:10px;">
+      <div>
+        <label>Email клиента *</label>
+        <input type="email" id="mail-to-input" placeholder="client@mail.ru">
+      </div>
+      <div>
+        <label>Тема письма</label>
+        <input type="text" id="mail-subject-input">
+      </div>
+    </div>
+
+    <div style="margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+        <label style="margin:0;">Текст письма</label>
+        <button type="button" class="btn btn-amber btn-sm" id="btn-ai-draft-mail" onclick="draftEmailWithAi()">✨ Составить через YandexGPT</button>
+      </div>
+      <textarea id="mail-body-input" rows="8"></textarea>
+    </div>
+
+    <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:14px; padding:10px 12px; border-radius:11px; background:rgba(255,255,255,0.04);">
+      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+        <input type="checkbox" id="mail-attach-zn" checked style="width:auto;">
+        <span>Прикрепить Заказ-наряд (PDF)</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+        <input type="checkbox" id="mail-attach-upd" style="width:auto;">
+        <span>Прикрепить УПД (PDF)</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+        <input type="checkbox" id="mail-save-email" checked style="width:auto;">
+        <span>Сохранить Email в карточку клиента</span>
+      </label>
+    </div>
+
+    <div id="mail-modal-status" class="text-muted" style="margin-bottom:12px;"></div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-ydisk-order" onclick="uploadOrderDocsToYdisk()">☁ Сохранить PDF на Яндекс Диск</button>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-secondary" onclick="closeMailOrderModal()">Отмена</button>
+        <button type="button" class="btn btn-primary" id="btn-send-mail-now" onclick="sendOrderMailNow()">✉ Отправить письмо</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="mail-order-modal-js">
+let currentMailOrderId = null;
+
+async function openMailOrderModal(orderId) {
+  currentMailOrderId = orderId;
+  const modal = document.getElementById('mail-order-modal');
+  const st = document.getElementById('mail-modal-status');
+  st.textContent = 'Загрузка данных заказа...';
+  st.style.color = '#94a3b8';
+  modal.style.display = 'flex';
+
+  try {
+    const res = await fetch('/api/mail/order-meta/' + orderId);
+    const data = await res.json();
+    if (!data.ok) {
+      st.textContent = data.error || 'Ошибка загрузки';
+      return;
+    }
+    document.getElementById('mail-modal-title').textContent = `✉ Отправка по ЗН-${data.order_id} (${data.car_number})`;
+    document.getElementById('mail-to-input').value = data.client_email || '';
+    document.getElementById('mail-subject-input').value = data.default_subject || '';
+    document.getElementById('mail-body-input').value = data.default_body || '';
+    document.getElementById('mail-attach-zn').checked = true;
+    document.getElementById('mail-attach-upd').checked = !!data.suggest_upd;
+    st.textContent = data.pdf_ready
+      ? 'Вложения будут сформированы в PDF автоматически.'
+      : 'Edge/Chrome не найден: вложения будут прикреплены в формате HTML.';
+  } catch (e) {
+    st.textContent = 'Ошибка соединения';
+  }
+}
+
+function closeMailOrderModal() {
+  document.getElementById('mail-order-modal').style.display = 'none';
+  currentMailOrderId = null;
+}
+
+async function draftEmailWithAi() {
+  if (!currentMailOrderId) return;
+  const btn = document.getElementById('btn-ai-draft-mail');
+  const st = document.getElementById('mail-modal-status');
+  btn.disabled = true;
+  st.textContent = '✨ YandexGPT составляет письмо с рекомендациями...';
+  try {
+    const res = await fetch('/api/ai/draft-email/' + currentMailOrderId, { method: 'POST' });
+    const data = await res.json();
+    if (data.ok) {
+      document.getElementById('mail-body-input').value = data.text;
+      st.textContent = '✓ Текст письма обновлён через YandexGPT.';
+      st.style.color = '#6ee7b7';
+    } else {
+      st.textContent = data.error || 'Ошибка ИИ';
+      st.style.color = '#fca5a5';
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function sendOrderMailNow() {
+  if (!currentMailOrderId) return;
+  const btn = document.getElementById('btn-send-mail-now');
+  const st = document.getElementById('mail-modal-status');
+  btn.disabled = true;
+  st.style.color = '#94a3b8';
+  st.textContent = 'Генерирую PDF и отправляю через Яндекс Почту...';
+  try {
+    const res = await fetch('/api/mail/send-order/' + currentMailOrderId, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        to_email: document.getElementById('mail-to-input').value,
+        subject: document.getElementById('mail-subject-input').value,
+        body: document.getElementById('mail-body-input').value,
+        attach_zn: document.getElementById('mail-attach-zn').checked,
+        attach_upd: document.getElementById('mail-attach-upd').checked,
+        save_client_email: document.getElementById('mail-save-email').checked,
+      }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      st.style.color = '#6ee7b7';
+      st.textContent = '✓ ' + (data.message || 'Письмо отправлено!');
+      if (typeof showToast === 'function') showToast(data.message || 'Письмо отправлено', false);
+      setTimeout(closeMailOrderModal, 1400);
+    } else {
+      st.style.color = '#fca5a5';
+      st.textContent = 'Ошибка: ' + (data.error || 'не удалось отправить');
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function uploadOrderDocsToYdisk() {
+  if (!currentMailOrderId) return;
+  const btn = document.getElementById('btn-ydisk-order');
+  const st = document.getElementById('mail-modal-status');
+  btn.disabled = true;
+  st.style.color = '#94a3b8';
+  st.textContent = 'Генерирую PDF и загружаю на Яндекс Диск...';
+  try {
+    const res = await fetch('/api/ydisk/upload-order/' + currentMailOrderId, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        attach_zn: document.getElementById('mail-attach-zn').checked,
+        attach_upd: document.getElementById('mail-attach-upd').checked,
+      }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      st.style.color = '#6ee7b7';
+      st.textContent = '✓ ' + data.message;
+      if (typeof showToast === 'function') showToast(data.message, false);
+    } else {
+      st.style.color = '#fca5a5';
+      st.textContent = 'Ошибка: ' + (data.error || 'не удалось загрузить');
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
 </script>
 {% endblock %}

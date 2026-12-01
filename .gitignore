@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 *.db
 *.xlsx
+integrations_config.json
+sync_config.json
+gazel.db*

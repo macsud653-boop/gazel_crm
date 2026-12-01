@@ -6,7 +6,7 @@ import tempfile
 import urllib.error
 import urllib.request
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.5.0"
 GITHUB_REPO = "macsud653-boop/GITHUB_REPO_GAZEL"
 
 WEB_HEADERS = {

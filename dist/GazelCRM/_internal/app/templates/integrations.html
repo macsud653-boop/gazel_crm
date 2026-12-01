@@ -1,0 +1,584 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .int-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .int-tab-pane { display: none; }
+  .int-tab-pane.active { display: block; }
+  .code-box {
+    background: rgba(5, 9, 15, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-family: Consolas, monospace;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    max-height: 260px;
+    overflow: auto;
+    white-space: pre;
+  }
+  .ai-output-box {
+    background: rgba(5, 9, 15, 0.58);
+    border: 1px solid rgba(245, 158, 11, 0.30);
+    border-radius: 14px;
+    padding: 16px;
+    white-space: pre-wrap;
+    line-height: 1.55;
+    font-size: 13.5px;
+    min-height: 90px;
+  }
+</style>
+
+<div class="header">
+  <h1>Яндекс: ИИ, Почта и Бэкапы</h1>
+  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+    {% if browser_found %}
+    <span class="badge badge-paid">PDF-генератор: Edge/Chrome готов</span>
+    {% else %}
+    <span class="badge badge-wait">PDF: резервный режим HTML</span>
+    {% endif %}
+    <button type="button" class="btn btn-secondary btn-sm" id="btn-dual-backup" onclick="runDualBackup()">🛡 Бэкап в оба облака</button>
+    <button type="button" class="btn btn-amber" onclick="openAiDrawer()">✨ Открыть чат YandexGPT</button>
+  </div>
+</div>
+
+<div class="int-tabs">
+  <button type="button" class="btn btn-primary" id="tab-btn-ai" onclick="switchIntTab('ai')">✨ ИИ-инструменты</button>
+  <button type="button" class="btn btn-secondary" id="tab-btn-mail" onclick="switchIntTab('mail')">✉ Яндекс Почта</button>
+  <button type="button" class="btn btn-secondary" id="tab-btn-ydisk" onclick="switchIntTab('ydisk')">☁ Яндекс Диск</button>
+  <button type="button" class="btn btn-secondary" id="tab-btn-gdrive" onclick="switchIntTab('gdrive')">🛡 Google Диск (Бэкап)</button>
+  <button type="button" class="btn btn-secondary" id="tab-btn-aiconfig" onclick="switchIntTab('aiconfig')">⚙ Настройки YandexGPT</button>
+</div>
+
+<!-- ВКЛАДКА 1: ИИ-ИНСТРУМЕНТЫ -->
+<div id="tab-pane-ai" class="int-tab-pane active">
+  <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap:16px;">
+    <div class="card">
+      <h3>📸 Сканер накладных (Vision OCR + YandexGPT)</h3>
+      <p class="text-muted" style="margin-bottom:12px;">
+        Загрузите фото, скан или PDF накладной от поставщика — либо просто вставьте текст. YandexGPT разложит позиции для быстрого прихода на склад.
+      </p>
+      <div style="margin-bottom:10px;">
+        <label>Файл накладной (JPG, PNG, одностраничный PDF)</label>
+        <input type="file" id="ai-inv-file" accept=".jpg,.jpeg,.png,.pdf">
+      </div>
+      <div style="margin-bottom:10px;">
+        <label>Или вставьте текст накладной / списка закупки</label>
+        <textarea id="ai-inv-text" rows="4" placeholder="Например: Фильтр масляный 5266016 - 5 шт по 480 руб; Масло Gazpromneft 10w40 - 20 л по 390 руб..."></textarea>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button type="button" class="btn btn-amber" id="btn-parse-inv" onclick="parseInvoiceWithAi()">✨ Распознать накладную</button>
+        <span id="ai-inv-status" class="text-muted"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🔧 ИИ-диагност ГАЗель + сверка со складом</h3>
+      <p class="text-muted" style="margin-bottom:12px;">
+        Вставьте сообщение клиента (из Telegram / Авито) или симптомы — YandexGPT выдаст причины, чек-лист механику и покажет, какие запчасти уже есть у вас на складе.
+      </p>
+      <div style="margin-bottom:10px;">
+        <label>Модель / двигатель</label>
+        <input type="text" id="ai-diag-engine" placeholder="ГАЗель NEXT, Cummins ISF 2.8 / EvoTech 2.7 / УМЗ 4216">
+      </div>
+      <div style="margin-bottom:10px;">
+        <label>Жалоба клиента / симптомы</label>
+        <textarea id="ai-diag-text" rows="4" placeholder="Например: троит на холодную, белый дым, уходит антифриз, стук спереди слева на кочках..."></textarea>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" id="btn-ai-diag" onclick="runAiDiagnose()">✨ Провести диагностику</button>
+        <button type="button" class="btn btn-secondary" onclick="runFounderBrief()">📊 Сводка для учредителей</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ai-inv-preview-card" class="card" style="display:none;">
+    <h3 style="margin-bottom:12px;">Проверьте распознанную накладную перед приходом на склад</h3>
+    <div class="form-grid">
+      <div><label>Поставщик</label><input type="text" id="inv-res-supplier"></div>
+      <div><label>Номер накладной</label><input type="text" id="inv-res-number"></div>
+      <div><label>Дата поставки</label><input type="date" id="inv-res-date" value="{{ today }}"></div>
+      <div>
+        <label>Способ оплаты</label>
+        <select id="inv-res-pay">
+          <option value="Безналичный расчет">Безналичный расчет</option>
+          <option value="Наличные">Наличные</option>
+          <option value="Личные: А. Дубина">Личные: А. Дубина</option>
+          <option value="Личные: А. Зайцев">Личные: А. Зайцев</option>
+        </select>
+      </div>
+      <div>
+        <label>Наценка % (необязательно)</label>
+        <input type="number" step="1" id="inv-res-markup" placeholder="Например: 20" oninput="recalcInvSellPrices()">
+      </div>
+    </div>
+
+    <div style="overflow-x:auto; margin-bottom:12px;">
+      <table>
+        <thead>
+          <tr>
+            <th>Артикул</th>
+            <th>Наименование</th>
+            <th style="width:90px;">Кол-во</th>
+            <th style="width:75px;">Ед.</th>
+            <th style="width:120px;">Закупка ₽</th>
+            <th style="width:120px;">Продажа ₽</th>
+            <th style="width:45px;"></th>
+          </tr>
+        </thead>
+        <tbody id="inv-res-tbody"></tbody>
+      </table>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+        <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+          <input type="checkbox" id="inv-res-dds" style="width:auto;">
+          <span>Провести расход в ДДС на счёт:</span>
+        </label>
+        <select id="inv-res-account" style="width:auto; padding:5px 10px;">
+          {% for acc in accounts %}
+          <option value="{{ acc }}" {% if acc == 'Расчетный счет' %}selected{% endif %}>{{ acc }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-amber" onclick="commitParsedInvoice()">✓ Оприходовать на склад</button>
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('ai-inv-preview-card').style.display='none'">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ai-result-card" class="card" style="display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h3 id="ai-result-title" style="margin:0;">Ответ YandexGPT</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="copyElText('ai-result-body')">Копировать</button>
+    </div>
+    <div id="ai-result-body" class="ai-output-box"></div>
+  </div>
+</div>
+
+<!-- ВКЛАДКА 2: ЯНДЕКС ПОЧТА -->
+<div id="tab-pane-mail" class="int-tab-pane">
+  <div class="card">
+    <h3 style="margin-bottom:8px;">Настройка Яндекс Почты (SMTP)</h3>
+    <p class="text-muted" style="margin-bottom:14px;">
+      Используйте <strong>Пароль приложения</strong> (<code>id.yandex.ru/security/app-passwords</code> → «Почта») с включённым доступом почтовых программ в настройках Яндекс Почты.
+    </p>
+    <div class="form-grid">
+      <div>
+        <label>SMTP сервер</label>
+        <input type="text" id="cfg-smtp-host" value="{{ cfg.smtp_host }}">
+      </div>
+      <div>
+        <label>Порт (465 SSL для Яндекса)</label>
+        <input type="number" id="cfg-smtp-port" value="{{ cfg.smtp_port }}">
+      </div>
+      <div>
+        <label>Яндекс почта отправителя *</label>
+        <input type="email" id="cfg-smtp-user" value="{{ cfg.smtp_user }}" placeholder="service@yandex.ru">
+      </div>
+      <div>
+        <label>Пароль приложения Яндекса *</label>
+        <input type="password" id="cfg-smtp-pass" value="{{ cfg.smtp_password }}" placeholder="Вставьте пароль приложения">
+      </div>
+      <div>
+        <label>Имя отправителя в письме</label>
+        <input type="text" id="cfg-smtp-name" value="{{ cfg.smtp_from_name }}">
+      </div>
+    </div>
+    <div style="margin-bottom:14px;">
+      <label>Подпись внизу писем клиентам</label>
+      <textarea id="cfg-smtp-sign" rows="4">{{ cfg.smtp_signature }}</textarea>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+      <button type="button" class="btn btn-primary" onclick="saveAllConfigs()">Сохранить настройки</button>
+      <input type="email" id="test-mail-to" placeholder="Email для теста (по умолч. себе)" style="max-width:260px;">
+      <button type="button" class="btn btn-secondary" onclick="sendTestMail()">✉ Отправить тест</button>
+      <span id="mail-test-status" class="text-muted"></span>
+    </div>
+  </div>
+</div>
+
+<!-- ВКЛАДКА 3: ЯНДЕКС ДИСК -->
+<div id="tab-pane-ydisk" class="int-tab-pane">
+  <div class="card">
+    <h3 style="margin-bottom:8px;">Яндекс Диск: основное облако + архив PDF</h3>
+    <p class="text-muted" style="margin-bottom:14px;">
+      Хранит рабочую <code>gazel.db</code>, снимки с датой в <code>Snapshots/</code> и PDF заказ-нарядов/УПД в <code>Документы/&lt;Клиент&gt;/</code>.
+    </p>
+    <div class="form-grid">
+      <div style="grid-column: span 2;">
+        <label>OAuth-токен Яндекс Диска *</label>
+        <input type="password" id="cfg-ydisk-token" value="{{ cfg.ydisk_token }}" placeholder="y0_AgAAAA...">
+      </div>
+      <div>
+        <label>Папка на Яндекс Диске</label>
+        <input type="text" id="cfg-ydisk-root" value="{{ cfg.ydisk_root_folder }}" placeholder="GazelCRM">
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+      <button type="button" class="btn btn-primary" onclick="saveAllConfigs()">Сохранить настройки</button>
+      <button type="button" class="btn btn-secondary" onclick="ydiskAction('ping')">Проверить связь</button>
+      <button type="button" class="btn btn-amber" onclick="ydiskAction('push')">⬆ Выгрузить на Яндекс Диск</button>
+      <button type="button" class="btn btn-secondary" onclick="ydiskAction('pull')">⬇ Загрузить с Яндекс Диска</button>
+    </div>
+    <div id="ydisk-status" class="text-muted">
+      Последняя синхронизация: <strong id="ydisk-last-sync">{{ cfg.ydisk_last_sync or 'ещё не выполнялась' }}</strong>
+    </div>
+  </div>
+</div>
+
+<!-- ВКЛАДКА 4: ЛИЧНЫЙ GOOGLE ДИСК (РЕЗЕРВНЫЙ БЭКАП) -->
+<div id="tab-pane-gdrive" class="int-tab-pane">
+  <div class="card">
+    <h3 style="margin-bottom:8px;">Личный Google Диск: резервный бэкап базы</h3>
+    <p class="text-muted" style="margin-bottom:14px;">
+      Дополнительная страховка на личном Google Диске: сохраняет актуальную <code>gazel.db</code> и историю снимков с датой в <code>GazelCRM_Backup/Snapshots</code>.
+    </p>
+    <div class="form-grid">
+      <div style="grid-column: span 2;">
+        <label>URL веб-приложения Google Apps Script *</label>
+        <input type="text" id="cfg-gdrive-url" value="{{ cfg.gdrive_script_url }}" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div>
+        <label>Секретный ключ (совпадает с SECRET_TOKEN в скрипте)</label>
+        <input type="password" id="cfg-gdrive-secret" value="{{ cfg.gdrive_secret }}" placeholder="Ваш секретный пароль">
+      </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+      <button type="button" class="btn btn-primary" onclick="saveAllConfigs()">Сохранить настройки</button>
+      <button type="button" class="btn btn-secondary" onclick="gdriveAction('ping')">Проверить связь</button>
+      <button type="button" class="btn btn-amber" onclick="gdriveAction('push')">⬆ Загрузить бэкап на Google Диск</button>
+      <button type="button" class="btn btn-secondary" onclick="gdriveAction('pull')">⬇ Восстановить с Google Диска</button>
+    </div>
+    <div id="gdrive-status" class="text-muted" style="margin-bottom:14px;">
+      Последний бэкап на Google Диск: <strong id="gdrive-last-sync">{{ cfg.gdrive_last_sync or 'ещё не выполнялся' }}</strong>
+    </div>
+
+    <details>
+      <summary style="cursor:pointer; font-weight:600; color:#7dd3fc; margin-bottom:8px;">Как подключить личный Google Диск за 2 минуты (нажмите, чтобы открыть код)</summary>
+      <ol style="font-size:13px; color:#cbd5e1; line-height:1.65; padding-left:20px; margin-top:8px;">
+        <li>Откройте <strong>script.google.com</strong> под вашим личным Google-аккаунтом и нажмите <strong>«Новый проект»</strong>.</li>
+        <li>Удалите стандартный текст, вставьте код ниже и замените <code>ЗАДАЙТЕ_СВОЙ_СЕКРЕТНЫЙ_ПАРОЛЬ</code> на свой пароль.</li>
+        <li>Нажмите <strong>«Начать развертывание» → «Новое развертывание» → Тип: «Веб-приложение»</strong>.</li>
+        <li>В поле <em>«У кого есть доступ»</em> выберите <strong>«Все» (Anyone)</strong>, нажмите «Развернуть» и дайте разрешение на доступ к вашему Google Диску.</li>
+        <li>Скопируйте выданный <strong>URL веб-приложения</strong> (заканчивается на <code>/exec</code>), вставьте выше и нажмите <strong>«Проверить связь»</strong>.</li>
+      </ol>
+      <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="copyElText('apps-script-src')">Копировать код Apps Script</button>
+      </div>
+      <div id="apps-script-src" class="code-box">{{ apps_script_code }}</div>
+    </details>
+  </div>
+</div>
+
+<!-- ВКЛАДКА 5: НАСТРОЙКИ YANDEXGPT -->
+<div id="tab-pane-aiconfig" class="int-tab-pane">
+  <div class="card">
+    <h3 style="margin-bottom:8px;">Настройка Yandex Cloud AI Studio (YandexGPT + Vision OCR)</h3>
+    <div class="form-grid">
+      <div>
+        <label>Идентификатор каталога (Folder ID) *</label>
+        <input type="text" id="cfg-ya-folder" value="{{ cfg.yandex_folder_id }}" placeholder="b1g...">
+      </div>
+      <div>
+        <label>API-ключ сервисного аккаунта *</label>
+        <input type="password" id="cfg-ya-key" value="{{ cfg.yandex_api_key }}" placeholder="AQVN...">
+      </div>
+      <div>
+        <label>Модель Yandex AI Studio</label>
+        <input type="text" id="cfg-ya-model" value="{{ cfg.yandex_model }}" list="ya-models-list">
+        <datalist id="ya-models-list">
+          <option value="yandexgpt-5.1">
+          <option value="yandexgpt-5-pro">
+          <option value="aliceai-llm">
+          <option value="yandexgpt/latest">
+          <option value="deepseek-v4.1-flash">
+          <option value="qwen3.6-35b-a3b">
+        </datalist>
+      </div>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center; margin-bottom:14px;">
+      <button type="button" class="btn btn-primary" onclick="saveAllConfigs()">Сохранить настройки YandexGPT</button>
+      <button type="button" class="btn btn-amber" onclick="openAiDrawer()">✨ Проверить в ИИ-чате</button>
+    </div>
+
+    <details>
+      <summary style="cursor:pointer; font-weight:600; color:#fbbf24;">Как получить Folder ID и API-ключ в Yandex Cloud (3 шага)</summary>
+      <ol style="font-size:13px; color:#cbd5e1; line-height:1.65; padding-left:20px; margin-top:8px;">
+        <li>Откройте <strong>console.yandex.cloud</strong> (или <strong>aistudio.yandex.ru</strong>) под своим Яндекс ID и привяжите платёжный аккаунт.</li>
+        <li>Скопируйте <strong>Идентификатор каталога (Folder ID)</strong> в верхней панели (начинается с <code>b1g...</code>).</li>
+        <li>Создайте <strong>Сервисный аккаунт</strong>, назначьте роли <code>ai.languageModels.user</code> и <code>ai.vision.user</code>, создайте <strong>API-ключ</strong> и вставьте его сюда.</li>
+      </ol>
+    </details>
+  </div>
+</div>
+
+<script>
+function switchIntTab(tab) {
+  ['ai', 'mail', 'ydisk', 'gdrive', 'aiconfig'].forEach(t => {
+    document.getElementById('tab-pane-' + t).classList.toggle('active', t === tab);
+    document.getElementById('tab-btn-' + t).className = t === tab ? 'btn btn-primary' : 'btn btn-secondary';
+  });
+}
+
+function copyElText(id) {
+  const txt = document.getElementById(id).textContent;
+  navigator.clipboard.writeText(txt).then(() => showToast('Скопировано в буфер обмена', false));
+}
+
+async function saveAllConfigs() {
+  const payload = {
+    smtp_host: document.getElementById('cfg-smtp-host').value,
+    smtp_port: document.getElementById('cfg-smtp-port').value,
+    smtp_user: document.getElementById('cfg-smtp-user').value,
+    smtp_password: document.getElementById('cfg-smtp-pass').value,
+    smtp_from_name: document.getElementById('cfg-smtp-name').value,
+    smtp_signature: document.getElementById('cfg-smtp-sign').value,
+    ydisk_token: document.getElementById('cfg-ydisk-token').value,
+    ydisk_root_folder: document.getElementById('cfg-ydisk-root').value,
+    gdrive_script_url: document.getElementById('cfg-gdrive-url').value,
+    gdrive_secret: document.getElementById('cfg-gdrive-secret').value,
+    yandex_folder_id: document.getElementById('cfg-ya-folder').value,
+    yandex_api_key: document.getElementById('cfg-ya-key').value,
+    yandex_model: document.getElementById('cfg-ya-model').value,
+  };
+  const res = await fetch('/api/integrations/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  showToast(data.ok ? data.message : (data.error || 'Ошибка сохранения'), !data.ok);
+}
+
+async function sendTestMail() {
+  await saveAllConfigs();
+  const st = document.getElementById('mail-test-status');
+  st.textContent = 'Отправка тестового письма...';
+  const res = await fetch('/api/mail/test', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ to_email: document.getElementById('test-mail-to').value }),
+  });
+  const data = await res.json();
+  st.textContent = data.ok ? '✓ Тестовое письмо успешно отправлено!' : ('Ошибка: ' + data.error);
+  st.style.color = data.ok ? '#6ee7b7' : '#fca5a5';
+}
+
+async function ydiskAction(action) {
+  await saveAllConfigs();
+  if (action === 'pull' && !confirm('Загрузить gazel.db с Яндекс Диска и заменить текущую базу? (Старая сохранится как резервная копия)')) {
+    return;
+  }
+  const st = document.getElementById('ydisk-status');
+  st.textContent = 'Выполняется запрос к Яндекс Диску...';
+  const res = await fetch('/api/ydisk/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keep_snapshot: true }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    st.innerHTML = `<span style="color:#6ee7b7;">✓ ${data.message}</span>`;
+    showToast(data.message, false);
+  } else {
+    st.innerHTML = `<span style="color:#fca5a5;">Ошибка: ${data.error}</span>`;
+    showToast(data.error || 'Ошибка Яндекс Диска', true);
+  }
+}
+
+async function gdriveAction(action) {
+  await saveAllConfigs();
+  if (action === 'pull' && !confirm('Восстановить gazel.db с личного Google Диска и заменить текущую базу? (Старая сохранится в gazel.db.before_gdrive_pull)')) {
+    return;
+  }
+  const st = document.getElementById('gdrive-status');
+  st.textContent = 'Выполняется запрос к Google Диску...';
+  const res = await fetch('/api/gdrive/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keep_snapshot: true }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    st.innerHTML = `<span style="color:#6ee7b7;">✓ ${data.message}</span>`;
+    showToast(data.message, false);
+  } else {
+    st.innerHTML = `<span style="color:#fca5a5;">Ошибка: ${data.error}</span>`;
+    showToast(data.error || 'Ошибка Google Диска', true);
+  }
+}
+
+async function runDualBackup() {
+  await saveAllConfigs();
+  const btn = document.getElementById('btn-dual-backup');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Бэкап в оба облака...';
+  try {
+    const res = await fetch('/api/backup/push-all', { method: 'POST' });
+    const data = await res.json();
+    showToast(data.message, !data.ok);
+    if (data.ydisk_last_sync) {
+      const yEl = document.getElementById('ydisk-last-sync');
+      if (yEl) yEl.textContent = data.ydisk_last_sync;
+    }
+    if (data.gdrive_last_sync) {
+      const gEl = document.getElementById('gdrive-last-sync');
+      if (gEl) gEl.textContent = data.gdrive_last_sync;
+    }
+  } catch (e) {
+    showToast('Ошибка при выполнении двойного бэкапа', true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+}
+
+async function parseInvoiceWithAi() {
+  const fileInp = document.getElementById('ai-inv-file');
+  const txtInp = document.getElementById('ai-inv-text');
+  const btn = document.getElementById('btn-parse-inv');
+  const st = document.getElementById('ai-inv-status');
+
+  const fd = new FormData();
+  fd.append('text_input', txtInp.value || '');
+  if (fileInp.files && fileInp.files[0]) {
+    fd.append('file', fileInp.files[0]);
+  }
+
+  btn.disabled = true;
+  st.textContent = 'Yandex Vision + YandexGPT анализируют накладную...';
+  try {
+    const res = await fetch('/api/ai/parse-invoice', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!data.ok) {
+      st.textContent = data.error || 'Ошибка распознавания';
+      showToast(data.error || 'Ошибка распознавания', true);
+      return;
+    }
+    const inv = data.data || {};
+    document.getElementById('inv-res-supplier').value = inv.supplier || '';
+    document.getElementById('inv-res-number').value = inv.invoice_number || '';
+    if (inv.supply_date) document.getElementById('inv-res-date').value = inv.supply_date;
+
+    const tbody = document.getElementById('inv-res-tbody');
+    tbody.innerHTML = '';
+    (inv.items || []).forEach(item => {
+      const tr = document.createElement('tr');
+      const buy = parseFloat(item.buy_price || 0) || 0;
+      tr.innerHTML = `
+        <td><input type="text" class="inv-sku" value="${(item.sku || '').replace(/"/g, '&quot;')}"></td>
+        <td><input type="text" class="inv-name" value="${(item.name || '').replace(/"/g, '&quot;')}"></td>
+        <td><input type="number" step="0.5" class="inv-qty" value="${item.quantity || 1}"></td>
+        <td><input type="text" class="inv-unit" value="${item.unit || 'шт'}"></td>
+        <td><input type="number" step="0.01" class="inv-buy" value="${buy}" oninput="recalcInvSellPrices()"></td>
+        <td><input type="number" step="0.01" class="inv-sell" value="${buy}"></td>
+        <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove()">×</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+    recalcInvSellPrices();
+    document.getElementById('ai-inv-preview-card').style.display = 'block';
+    document.getElementById('ai-inv-preview-card').scrollIntoView({ behavior: 'smooth' });
+    st.textContent = `✓ Распознано позиций: ${(inv.items || []).length}`;
+  } catch (e) {
+    st.textContent = 'Ошибка соединения';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function recalcInvSellPrices() {
+  const pct = parseFloat(document.getElementById('inv-res-markup').value || '0') || 0;
+  if (pct <= 0) return;
+  document.querySelectorAll('#inv-res-tbody tr').forEach(tr => {
+    const buy = parseFloat(tr.querySelector('.inv-buy').value || '0') || 0;
+    if (buy > 0) tr.querySelector('.inv-sell').value = Math.round(buy * (1 + pct / 100));
+  });
+}
+
+async function commitParsedInvoice() {
+  const items = Array.from(document.querySelectorAll('#inv-res-tbody tr')).map(tr => ({
+    sku: tr.querySelector('.inv-sku').value,
+    name: tr.querySelector('.inv-name').value,
+    quantity: tr.querySelector('.inv-qty').value,
+    unit: tr.querySelector('.inv-unit').value,
+    buy_price: tr.querySelector('.inv-buy').value,
+    sell_price: tr.querySelector('.inv-sell').value,
+  }));
+  const payload = {
+    supplier: document.getElementById('inv-res-supplier').value,
+    invoice_number: document.getElementById('inv-res-number').value,
+    supply_date: document.getElementById('inv-res-date').value,
+    payment_method: document.getElementById('inv-res-pay').value,
+    markup_pct: document.getElementById('inv-res-markup').value,
+    record_dds: document.getElementById('inv-res-dds').checked,
+    dds_account: document.getElementById('inv-res-account').value,
+    items,
+  };
+  const res = await fetch('/api/ai/commit-invoice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  showToast(data.ok ? data.message : (data.error || 'Ошибка'), !data.ok);
+  if (data.ok) {
+    document.getElementById('ai-inv-preview-card').style.display = 'none';
+  }
+}
+
+async function runAiDiagnose() {
+  const btn = document.getElementById('btn-ai-diag');
+  const card = document.getElementById('ai-result-card');
+  const body = document.getElementById('ai-result-body');
+  document.getElementById('ai-result-title').textContent = '🔧 Результат ИИ-диагностики и сверки со складом';
+  card.style.display = 'block';
+  body.textContent = 'YandexGPT анализирует жалобу и проверяет наличие на складе...';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/ai/diagnose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        engine: document.getElementById('ai-diag-engine').value,
+        complaint: document.getElementById('ai-diag-text').value,
+      }),
+    });
+    const data = await res.json();
+    body.textContent = data.ok ? data.text : ('Ошибка: ' + data.error);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function runFounderBrief() {
+  const card = document.getElementById('ai-result-card');
+  const body = document.getElementById('ai-result-body');
+  document.getElementById('ai-result-title').textContent = '📊 Управленческая сводка для учредителей';
+  card.style.display = 'block';
+  body.textContent = 'YandexGPT собирает цифры из ДДС, заказ-нарядов, мастеров и склада...';
+
+  const res = await fetch('/api/ai/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: 'Сделай короткую чёткую управленческую сводку для учредителей на сегодня: состояние кассы и расчётов с учредителями, выручка и маржа за месяц, зависшие заказы и главные должники, критический дефицит на складе и 3 конкретных действия на сегодня.',
+      history: [],
+    }),
+  });
+  const data = await res.json();
+  body.textContent = data.ok ? data.text : ('Ошибка: ' + data.error);
+}
+</script>
+{% endblock %}

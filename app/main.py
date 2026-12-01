@@ -18,7 +18,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.updater import check_for_updates, download_and_run_installer, APP_VERSION
 from app.database import Base, engine, SessionLocal, get_db
@@ -30,6 +30,11 @@ Base.metadata.create_all(bind=engine)
 def migrate_db():
     """Безопасно обновляет структуру gazel.db без потери существующих данных."""
     with engine.begin() as conn:
+        # 0. Колонка email в clients
+        c_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(clients)"))}
+        if c_cols and "email" not in c_cols:
+            conn.execute(text("ALTER TABLE clients ADD COLUMN email VARCHAR DEFAULT ''"))
+
         # 1. Новые колонки в masters
         m_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(masters)"))}
         for col_name, col_def in [
@@ -352,7 +357,7 @@ async def auth_middleware(request: Request, call_next):
     if not any(path.startswith(p) for p in public_paths):
         if not request.state.user:
             return RedirectResponse(url="/login", status_code=303)
-        if request.method == "POST" and path != "/logout" and request.state.user.role != "admin":
+        if request.method == "POST" and path not in ("/logout", "/api/ai/chat", "/api/ai/diagnose") and request.state.user.role != "admin":
             return HTMLResponse(
                 "<h3>Доступ запрещён: у вашей учётной записи режим только для просмотра.</h3><a href='/'>Вернуться в CRM</a>",
                 status_code=403,
@@ -736,6 +741,7 @@ def add_client(
     kpp: str = Form(""),
     ogrn: str = Form(""),
     phone: str = Form(""),
+    email: str = Form(""),
     address: str = Form(""),
     bank_details: str = Form(""),
     notes: str = Form(""),
@@ -754,6 +760,7 @@ def add_client(
             kpp=kpp.strip(),
             ogrn=ogrn.strip(),
             phone=phone.strip(),
+            email=email.strip(),
             address=address.strip(),
             bank_details=bank_details.strip(),
             notes=notes.strip(),
@@ -1396,12 +1403,25 @@ def warehouse_print(request: Request, mode: str = "all", db: Session = Depends(g
 
 @app.get("/orders", response_class=HTMLResponse)
 def orders_page(request: Request, status: Optional[str] = None, db: Session = Depends(get_db)):
-    query = db.query(models.Order).order_by(models.Order.id.desc())
+    query = (
+        db.query(models.Order)
+        .options(
+            joinedload(models.Order.client),
+            joinedload(models.Order.master),
+            selectinload(models.Order.items),
+        )
+        .order_by(models.Order.id.desc())
+    )
     if status:
         query = query.filter(models.Order.status == status)
     orders = query.all()
     masters = db.query(models.Master).filter(models.Master.is_active == True).all()
-    clients = db.query(models.Client).order_by(models.Client.name.asc()).all()
+    clients = (
+        db.query(models.Client)
+        .options(selectinload(models.Client.cars))
+        .order_by(models.Client.name.asc())
+        .all()
+    )
     parts = db.query(models.Part).order_by(models.Part.name.asc()).all()
 
     clients_data = []
@@ -1638,6 +1658,291 @@ def create_order(
     sync_order_stock(db, order)
     sync_order_payment_tx(db, order)
     db.commit()
+    return RedirectResponse(url="/orders", status_code=303)
+
+
+@app.get("/api/orders/{order_id}")
+def api_get_order(order_id: int, db: Session = Depends(get_db)):
+    order = db.query(models.Order).filter(models.Order.id == order_id).first()
+    if not order:
+        return {"ok": False, "error": "Заказ-наряд не найден"}
+
+    works = []
+    parts = []
+    for item in order.items:
+        if (item.work_name or "").strip() or (item.work_price or 0.0) > 0:
+            w_qty = getattr(item, "work_qty", 1.0)
+            works.append({
+                "work_name": item.work_name or "",
+                "work_price": item.work_price or 0.0,
+                "work_qty": w_qty if (w_qty or 0.0) > 0 else 1.0,
+            })
+        if (item.part_name or "").strip() or item.part_id:
+            is_client = bool(getattr(item, "is_client_part", False))
+            src = "client" if is_client else ("warehouse" if item.part_id else "manual")
+            p_qty = item.part_qty if (item.part_qty or 0.0) > 0 else 1.0
+            parts.append({
+                "source": src,
+                "part_id": str(item.part_id) if item.part_id else "",
+                "part_name": item.part_name or "",
+                "part_qty": p_qty,
+                "part_buy_price": 0.0 if is_client else (item.part_buy_price or 0.0),
+                "part_sell_price": 0.0 if is_client else (item.part_sell_price or 0.0),
+            })
+
+    return {
+        "ok": True,
+        "order": {
+            "id": order.id,
+            "created_date": order.created_date.isoformat() if order.created_date else "",
+            "client_id": str(order.client_id) if order.client_id else "",
+            "car_id": str(order.car_id) if order.car_id else "",
+            "car_number": order.car_number or "",
+            "car_model": order.car_model or "",
+            "vin": order.vin or "",
+            "mileage": order.mileage or "",
+            "complaint": order.complaint or "",
+            "master_id": str(order.master_id),
+            "master_percent": order.master_percent if order.master_percent is not None else 40.0,
+            "discount_percent": order.discount_percent if order.discount_percent is not None else 0.0,
+            "status": order.status or "В работе",
+            "payment_account": order.payment_account or "Расчетный счет",
+            "works": works,
+            "parts": parts,
+        },
+    }
+
+
+def _rollback_order_stock(db: Session, order: models.Order):
+    """Возвращает на склад списанные по этому ЗН запчасти перед пересборкой состава или удалением."""
+    if getattr(order, "stock_deducted", False):
+        for item in order.items:
+            if item.part_id and not getattr(item, "is_client_part", False) and (item.part_qty or 0.0) > 0:
+                part = db.query(models.Part).filter(models.Part.id == item.part_id).first()
+                if part:
+                    part.quantity = round((part.quantity or 0.0) + float(item.part_qty), 3)
+        db.query(models.StockMovement).filter(
+            models.StockMovement.order_id == order.id
+        ).delete(synchronize_session=False)
+        order.stock_deducted = False
+
+
+@app.post("/orders/{order_id}/edit")
+def edit_order(
+    order_id: int,
+    created_date: str = Form(""),
+    client_mode: str = Form("none"),
+    client_id: Optional[str] = Form(None),
+    car_select_id: Optional[str] = Form(None),
+    new_client_type: str = Form("Физлицо"),
+    new_client_name: str = Form(""),
+    new_client_inn: str = Form(""),
+    new_client_kpp: str = Form(""),
+    new_client_phone: str = Form(""),
+    new_client_address: str = Form(""),
+    car_number: str = Form(""),
+    car_model: str = Form(""),
+    vin: str = Form(""),
+    car_year: str = Form(""),
+    car_color: str = Form(""),
+    mileage: str = Form(""),
+    complaint: str = Form(""),
+    master_id: int = Form(...),
+    master_percent: str = Form("40"),
+    discount_percent: str = Form("0"),
+    status: str = Form("В работе"),
+    payment_account: str = Form("Расчетный счет"),
+    work_name: List[str] = Form([]),
+    work_price: List[str] = Form([]),
+    work_qty: List[str] = Form([]),
+    part_source: List[str] = Form([]),
+    part_id: List[str] = Form([]),
+    part_name: List[str] = Form([]),
+    part_qty: List[str] = Form([]),
+    part_buy_price: List[str] = Form([]),
+    part_sell_price: List[str] = Form([]),
+    db: Session = Depends(get_db),
+):
+    order = db.query(models.Order).filter(models.Order.id == order_id).first()
+    if not order:
+        return RedirectResponse(url="/orders", status_code=303)
+
+    # 1. Откатываем прежнее списание со склада, чтобы пересчитать остатки начисто
+    _rollback_order_stock(db, order)
+
+    # 2. Обновляем клиента и автомобиль
+    resolved_client_id = None
+    resolved_car_id = None
+    final_car_number = car_number.strip().upper()
+    final_car_model = car_model.strip()
+    final_vin = vin.strip().upper()
+
+    if client_mode == "new" and new_client_name.strip():
+        new_c = models.Client(
+            client_type=new_client_type,
+            name=new_client_name.strip(),
+            inn=new_client_inn.strip(),
+            kpp=new_client_kpp.strip(),
+            phone=new_client_phone.strip(),
+            address=new_client_address.strip(),
+        )
+        db.add(new_c)
+        db.flush()
+        resolved_client_id = new_c.id
+        if final_car_number:
+            new_car = models.ClientCar(
+                client_id=new_c.id,
+                car_number=final_car_number,
+                car_model=final_car_model,
+                vin=final_vin,
+                year=car_year.strip(),
+                color=car_color.strip(),
+            )
+            db.add(new_car)
+            db.flush()
+            resolved_car_id = new_car.id
+
+    elif client_mode == "existing" and client_id and client_id.isdigit():
+        c_obj = db.query(models.Client).filter(models.Client.id == int(client_id)).first()
+        if c_obj:
+            resolved_client_id = c_obj.id
+            if car_select_id and car_select_id.isdigit():
+                car_obj = db.query(models.ClientCar).filter(models.ClientCar.id == int(car_select_id)).first()
+                if car_obj:
+                    resolved_car_id = car_obj.id
+                    if not final_car_number:
+                        final_car_number = car_obj.car_number
+                    if not final_car_model:
+                        final_car_model = car_obj.car_model or ""
+                    if not final_vin:
+                        final_vin = car_obj.vin or ""
+            elif final_car_number:
+                existing_car = (
+                    db.query(models.ClientCar)
+                    .filter(
+                        models.ClientCar.client_id == c_obj.id,
+                        models.ClientCar.car_number == final_car_number,
+                    )
+                    .first()
+                )
+                if existing_car:
+                    resolved_car_id = existing_car.id
+                else:
+                    new_car = models.ClientCar(
+                        client_id=c_obj.id,
+                        car_number=final_car_number,
+                        car_model=final_car_model,
+                        vin=final_vin,
+                        year=car_year.strip(),
+                        color=car_color.strip(),
+                    )
+                    db.add(new_car)
+                    db.flush()
+                    resolved_car_id = new_car.id
+
+    parsed_dt = parse_opt_date(created_date)
+    if parsed_dt:
+        order.created_date = parsed_dt
+
+    order.client_id = resolved_client_id
+    order.car_id = resolved_car_id
+    order.car_number = final_car_number or "БЕЗ НОМЕРА"
+    order.car_model = final_car_model
+    order.vin = final_vin
+    order.mileage = mileage.strip()
+    order.complaint = complaint.strip()
+    order.master_id = master_id
+    order.master_percent = _parse_float(master_percent)
+    order.discount_percent = _parse_float(discount_percent)
+    order.status = status
+    order.payment_account = payment_account
+
+    # 3. Перезаписываем работы и запчасти
+    db.query(models.OrderItem).filter(models.OrderItem.order_id == order.id).delete(synchronize_session=False)
+    db.flush()
+
+    for i in range(len(work_name)):
+        w_name = work_name[i].strip()
+        w_price = _parse_float(work_price[i]) if i < len(work_price) else 0.0
+        w_qty_raw = _parse_float(work_qty[i]) if i < len(work_qty) else 1.0
+        w_qty = w_qty_raw if w_qty_raw > 0 else 1.0
+        if w_name or w_price > 0:
+            db.add(models.OrderItem(
+                order_id=order.id,
+                work_name=w_name or "Работы по ремонту",
+                work_qty=w_qty,
+                work_price=w_price,
+                part_name="",
+                part_qty=0.0,
+                part_buy_price=0.0,
+                part_sell_price=0.0,
+                is_client_part=False,
+            ))
+
+    max_parts = max(len(part_source), len(part_name), len(part_id))
+    for i in range(max_parts):
+        src = part_source[i].strip() if i < len(part_source) else "warehouse"
+        p_id_raw = part_id[i].strip() if i < len(part_id) else ""
+        p_name = part_name[i].strip() if i < len(part_name) else ""
+        p_qty_raw = _parse_float(part_qty[i]) if i < len(part_qty) else 1.0
+        p_qty = p_qty_raw if p_qty_raw > 0 else 1.0
+        p_buy = _parse_float(part_buy_price[i]) if i < len(part_buy_price) else 0.0
+        p_sell = _parse_float(part_sell_price[i]) if i < len(part_sell_price) else 0.0
+
+        is_client = (src == "client")
+        resolved_part_id = None
+
+        if is_client:
+            p_buy = 0.0
+            p_sell = 0.0
+            if not p_name:
+                continue
+        elif src == "warehouse":
+            resolved_part_id = int(p_id_raw) if p_id_raw.isdigit() else None
+            if resolved_part_id:
+                wh_part = db.query(models.Part).filter(models.Part.id == resolved_part_id).first()
+                if wh_part:
+                    if not p_name:
+                        p_name = wh_part.name
+                    if p_buy <= 0:
+                        p_buy = wh_part.buy_price or 0.0
+                    if p_sell <= 0:
+                        p_sell = wh_part.sell_price or 0.0
+            if not p_name and not resolved_part_id:
+                continue
+        else:
+            if not p_name and p_sell <= 0:
+                continue
+
+        db.add(models.OrderItem(
+            order_id=order.id,
+            part_id=resolved_part_id,
+            work_name="",
+            work_qty=0.0,
+            work_price=0.0,
+            part_name=p_name or "Запчасть",
+            part_qty=p_qty,
+            part_buy_price=p_buy,
+            part_sell_price=p_sell,
+            is_client_part=is_client,
+        ))
+
+    db.flush()
+    db.refresh(order)
+    sync_order_stock(db, order)
+    sync_order_payment_tx(db, order)
+    db.commit()
+    return RedirectResponse(url="/orders", status_code=303)
+
+
+@app.post("/orders/{order_id}/delete")
+def delete_order(order_id: int, db: Session = Depends(get_db)):
+    order = db.query(models.Order).filter(models.Order.id == order_id).first()
+    if order:
+        _rollback_order_stock(db, order)
+        db.query(models.Transaction).filter(models.Transaction.order_id == order.id).delete(synchronize_session=False)
+        db.delete(order)
+        db.commit()
     return RedirectResponse(url="/orders", status_code=303)
 
 
@@ -2124,3 +2429,7 @@ async def api_install_update(body: dict):
     if not url:
         return {"ok": False, "error": "Нет ссылки на установщик"}
     return download_and_run_installer(url)
+
+
+from app.integrations import register_integrations
+register_integrations(app, templates)

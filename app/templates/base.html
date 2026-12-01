@@ -983,6 +983,46 @@ tbody tr:hover td, tbody tr[style]:hover td {
   table { border-collapse: collapse; border-spacing: 0; }
 }
 </style>
+
+<style id="v14-perf-boost-css">
+/* Снимаем тяжёлую перерисовку GPU в WebView2 без потери стиля Deep Obsidian */
+html, body {
+  background-attachment: scroll !important;
+}
+body::before {
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+  opacity: 0.45;
+}
+.card, .stat-card, .kpi-card, .kpi, .box, .panel, .modal-content,
+.orders-toolbar, .kanban-col {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: linear-gradient(145deg, rgba(20, 29, 44, 0.90) 0%, rgba(12, 18, 29, 0.88) 100%) !important;
+}
+.icon-rail, aside, .sidebar {
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+}
+.kanban-col {
+  contain: layout style;
+}
+.k-card {
+  contain: layout style paint;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+.k-card:hover {
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+.kanban-more-btn {
+  width: 100%;
+  margin-top: 6px;
+  justify-content: center;
+  font-size: 12px !important;
+}
+</style>
+
+  <link rel="icon" type="image/png" href="/static/favicon.png">
 </head>
 <body class="{% if request.state.user %}role-{{ request.state.user.role }}{% endif %}">
 
@@ -1007,6 +1047,9 @@ tbody tr:hover td, tbody tr[style]:hover td {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
   </a>
   <div class="rail-spacer"></div>
+  <a href="/integrations" class="rail-btn" title="Яндекс ИИ, Почта и Диск" data-path="/integrations">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+  </a>
   <a href="/sync" class="rail-btn" title="Яндекс Диск" data-path="/sync">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
   </a>
@@ -1028,6 +1071,7 @@ tbody tr:hover td, tbody tr[style]:hover td {
   <a href="/warehouse" class="nav-link {% if active == 'warehouse' %}active{% endif %}">Склад</a>
   <a href="/finance" class="nav-link {% if active == 'finance' %}active{% endif %}">Финансы (ДДС)</a>
   <a href="/masters" class="nav-link {% if active == 'masters' %}active{% endif %}">Мастера</a>
+  <a href="/integrations" class="nav-link {% if active == 'integrations' %}active{% endif %}">✨ Яндекс ИИ и Почта</a>
   <a href="/sync" class="nav-link {% if active == 'sync' %}active{% endif %}">Яндекс Диск</a>
 
   {% if request.state.user %}
@@ -1197,6 +1241,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const tableCard = table.closest(".card") || table.parentElement;
   const rows = Array.from(table.querySelectorAll("tbody tr")).filter(tr => tr.querySelectorAll("td").length >= 8);
   const isViewer = document.body.classList.contains("role-viewer");
+  const PAID_INITIAL_LIMIT = 30;
+  let paidLimit = PAID_INITIAL_LIMIT;
 
   const normPlate = (s) => {
     const map = { A:"А", B:"В", E:"Е", K:"К", M:"М", H:"Н", O:"О", P:"Р", C:"С", T:"Т", Y:"У", X:"Х" };
@@ -1217,7 +1263,79 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   const fmtRub = (v) => v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽";
 
-  // Извлекаем данные заказов из таблицы
+  const COLUMNS = [
+    { key: "В работе", title: "В работе", dot: "k-dot-work" },
+    { key: "Ожидает оплаты", title: "Ожидает оплаты", dot: "k-dot-wait" },
+    { key: "Оплачено", title: "Оплачено", dot: "k-dot-paid" },
+  ];
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "orders-toolbar";
+  toolbar.innerHTML = `
+    <div class="field">
+      <label>Поиск (госномер, клиент, ЗН, мастер)</label>
+      <input type="text" id="ord-search-input" placeholder="Н877УУ198, Автолига...">
+    </div>
+    <div class="field">
+      <label>Дата</label>
+      <input type="date" id="ord-date-input">
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-sm" id="ord-today-btn">Сегодня</button>
+      <button type="button" class="btn btn-sm" id="ord-reset-btn">Сброс</button>
+    </div>
+    <div class="view-switcher">
+      <button type="button" id="view-btn-kanban">▦ Канбан</button>
+      <button type="button" id="view-btn-table">☰ Таблица</button>
+    </div>
+  `;
+
+  const kanban = document.createElement("div");
+  kanban.className = "kanban-board";
+  kanban.innerHTML = COLUMNS.map(col => `
+    <div class="kanban-col" data-col-status="${col.key}">
+      <div class="kanban-col-head">
+        <div class="kanban-col-title">
+          <span class="k-dot ${col.dot}"></span>
+          <span>${col.title}</span>
+        </div>
+        <div class="kanban-col-meta">
+          <span class="kanban-sum" data-sum-for="${col.key}">0 ₽</span>
+          <span class="kanban-count" data-count-for="${col.key}">0</span>
+        </div>
+      </div>
+      <div class="kanban-cards" data-cards-for="${col.key}"></div>
+    </div>
+  `).join("");
+
+  tableCard.parentNode.insertBefore(toolbar, tableCard);
+  tableCard.parentNode.insertBefore(kanban, tableCard);
+
+  const colBoxes = {};
+  const colEmptyEls = {};
+  const colCountEls = {};
+  const colSumEls = {};
+  COLUMNS.forEach(col => {
+    colBoxes[col.key] = kanban.querySelector(`[data-cards-for="${col.key}"]`);
+    colCountEls[col.key] = kanban.querySelector(`[data-count-for="${col.key}"]`);
+    colSumEls[col.key] = kanban.querySelector(`[data-sum-for="${col.key}"]`);
+    const empty = document.createElement("div");
+    empty.className = "empty-soft";
+    empty.style.cssText = "padding:18px; font-size:12px; display:none;";
+    empty.textContent = "Перетащите заказ сюда";
+    colBoxes[col.key].appendChild(empty);
+    colEmptyEls[col.key] = empty;
+  });
+
+  const paidMoreBtn = document.createElement("button");
+  paidMoreBtn.type = "button";
+  paidMoreBtn.className = "btn btn-secondary btn-sm kanban-more-btn";
+  paidMoreBtn.style.display = "none";
+  colBoxes["Оплачено"].parentElement.appendChild(paidMoreBtn);
+
+  let draggedOrder = null;
+
+  // Создаём DOM-карточки один раз при загрузке страницы
   const orders = rows.map(tr => {
     const tds = tr.querySelectorAll("td");
     const form = tr.querySelector('form[action*="/status"]');
@@ -1241,64 +1359,61 @@ document.addEventListener("DOMContentLoaded", () => {
     const printZn = tr.querySelector('a[href*="/print/order"]');
     const printUpd = tr.querySelector('a[href*="/print/upd"]');
 
-    return {
+    const order = {
       tr, id, plate, model, clientName, masterName, worksHtml, status,
-      sumText, sumVal, account, dateStr,
+      sumText, sumVal, account, dateStr, cardEl: null,
       printZnHref: printZn ? printZn.getAttribute("href") : "",
       printUpdHref: printUpd ? printUpd.getAttribute("href") : "",
       searchHaystack: normPlate(plate + " " + clientName + " " + model + " ЗН-" + id + " " + masterName),
     };
+
+    if (colBoxes[status]) {
+      const card = document.createElement("div");
+      card.className = "k-card";
+      card.dataset.orderId = id;
+      card.dataset.status = status;
+      if (!isViewer && id) card.draggable = true;
+
+      card.innerHTML = `
+        <div class="k-card-top">
+          <span class="k-id">ЗН-${id}</span>
+          <span class="k-date">${dateStr}</span>
+        </div>
+        <div>${formatRfPlateHtml(plate)}</div>
+        <div class="k-client">${clientName}</div>
+        ${model ? `<div class="k-model">${model}</div>` : ""}
+        <div class="k-works">${worksHtml || '<span class="text-muted">Работы не указаны</span>'}</div>
+        <div class="k-card-foot">
+          <div>
+            <div class="k-sum">${sumText}</div>
+            <div class="k-master">${masterName} • ${account}</div>
+          </div>
+          <div class="k-actions">
+            ${(!isViewer && order.id) ? `<button type="button" class="btn btn-secondary btn-sm" onclick="if(typeof openEditOrder==='function') openEditOrder(${order.id})" title="Редактировать заказ-наряд">✏</button>` : ""}
+               ${order.printZnHref ? `<a href="${order.printZnHref}" target="_blank" class="btn btn-secondary btn-sm" title="Печать Заказ-наряда">🖨 ЗН</a>` : ""}
+            ${order.printUpdHref ? `<a href="${order.printUpdHref}" target="_blank" class="btn btn-secondary btn-sm" title="Печать УПД">УПД</a>` : ""}
+               ${(!isViewer && order.id) ? `<button type="button" class="btn btn-secondary btn-sm" onclick="if(typeof openMailOrderModal==='function') openMailOrderModal(${order.id})" title="Отправить на почту (PDF) / Яндекс Диск">✉</button>` : ""}
+          </div>
+        </div>
+      `;
+
+      if (!isViewer && id) {
+        card.addEventListener("dragstart", () => {
+          draggedOrder = order;
+          card.classList.add("dragging");
+        });
+        card.addEventListener("dragend", () => {
+          card.classList.remove("dragging");
+          kanban.querySelectorAll(".kanban-col").forEach(c => c.classList.remove("drag-over"));
+        });
+      }
+
+      order.cardEl = card;
+      colBoxes[status].appendChild(card);
+    }
+
+    return order;
   });
-
-  // Верхняя стеклянная панель поиска + переключатель Канбан / Таблица
-  const toolbar = document.createElement("div");
-  toolbar.className = "orders-toolbar";
-  toolbar.innerHTML = `
-    <div class="field">
-      <label>Поиск (госномер, клиент, ЗН, мастер)</label>
-      <input type="text" id="ord-search-input" placeholder="Н877УУ198, Автолига...">
-    </div>
-    <div class="field">
-      <label>Дата</label>
-      <input type="date" id="ord-date-input">
-    </div>
-    <div style="display:flex; gap:6px; flex-wrap:wrap;">
-      <button type="button" class="btn btn-sm" id="ord-today-btn">Сегодня</button>
-      <button type="button" class="btn btn-sm" id="ord-reset-btn">Сброс</button>
-    </div>
-    <div class="view-switcher">
-      <button type="button" id="view-btn-kanban">▦ Канбан</button>
-      <button type="button" id="view-btn-table">☰ Таблица</button>
-    </div>
-  `;
-
-  // Контейнер Канбан-доски
-  const kanban = document.createElement("div");
-  kanban.className = "kanban-board";
-  const COLUMNS = [
-    { key: "В работе", title: "В работе", dot: "k-dot-work" },
-    { key: "Ожидает оплаты", title: "Ожидает оплаты", dot: "k-dot-wait" },
-    { key: "Оплачено", title: "Оплачено", dot: "k-dot-paid" },
-  ];
-
-  kanban.innerHTML = COLUMNS.map(col => `
-    <div class="kanban-col" data-col-status="${col.key}">
-      <div class="kanban-col-head">
-        <div class="kanban-col-title">
-          <span class="k-dot ${col.dot}"></span>
-          <span>${col.title}</span>
-        </div>
-        <div class="kanban-col-meta">
-          <span class="kanban-sum" data-sum-for="${col.key}">0 ₽</span>
-          <span class="kanban-count" data-count-for="${col.key}">0</span>
-        </div>
-      </div>
-      <div class="kanban-cards" data-cards-for="${col.key}"></div>
-    </div>
-  `).join("");
-
-  tableCard.parentNode.insertBefore(toolbar, tableCard);
-  tableCard.parentNode.insertBefore(kanban, tableCard);
 
   const searchInput = document.getElementById("ord-search-input");
   const dateInput = document.getElementById("ord-date-input");
@@ -1324,83 +1439,61 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  let draggedOrder = null;
-
-  function renderBoard() {
+  // Быстрая фильтрация без пересоздания DOM-узлов
+  function updateVisibilityAndTotals() {
     const q = normPlate(searchInput.value);
     const qDate = toRuDate(dateInput.value);
-
-    COLUMNS.forEach(col => {
-      const box = kanban.querySelector(`[data-cards-for="${col.key}"]`);
-      box.innerHTML = "";
-    });
+    const hasFilter = Boolean(q || qDate);
 
     const colTotals = { "В работе": 0, "Ожидает оплаты": 0, "Оплачено": 0 };
     const colCounts = { "В работе": 0, "Ожидает оплаты": 0, "Оплачено": 0 };
+    let paidShown = 0;
 
-    orders.forEach(o => {
-      const matchQ = !q || o.searchHaystack.includes(q);
-      const matchDate = !qDate || o.dateStr.includes(qDate);
-      const visible = matchQ && matchDate;
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      const visible = (!q || o.searchHaystack.includes(q)) && (!qDate || o.dateStr.includes(qDate));
 
-      o.tr.style.display = visible ? "" : "none";
-      if (!visible || !colTotals.hasOwnProperty(o.status)) return;
+      if (viewMode === "table") {
+        o.tr.style.display = visible ? "" : "none";
+      }
+
+      if (!o.cardEl) continue;
+      if (!visible || !colTotals.hasOwnProperty(o.status)) {
+        o.cardEl.style.display = "none";
+        continue;
+      }
 
       colTotals[o.status] += o.sumVal;
       colCounts[o.status] += 1;
 
-      const card = document.createElement("div");
-      card.className = "k-card";
-      card.dataset.orderId = o.id;
-      card.dataset.status = o.status;
-      if (!isViewer && o.id) card.draggable = true;
-
-      card.innerHTML = `
-        <div class="k-card-top">
-          <span class="k-id">ЗН-${o.id}</span>
-          <span class="k-date">${o.dateStr}</span>
-        </div>
-        <div>${formatRfPlateHtml(o.plate)}</div>
-        <div class="k-client">${o.clientName}</div>
-        ${o.model ? `<div class="k-model">${o.model}</div>` : ""}
-        <div class="k-works">${o.worksHtml || '<span class="text-muted">Работы не указаны</span>'}</div>
-        <div class="k-card-foot">
-          <div>
-            <div class="k-sum">${o.sumText}</div>
-            <div class="k-master">${o.masterName} • ${o.account}</div>
-          </div>
-          <div class="k-actions">
-            ${o.printZnHref ? `<a href="${o.printZnHref}" target="_blank" class="btn btn-secondary btn-sm" title="Печать Заказ-наряда">🖨 ЗН</a>` : ""}
-            ${o.printUpdHref ? `<a href="${o.printUpdHref}" target="_blank" class="btn btn-secondary btn-sm" title="Печать УПД">УПД</a>` : ""}
-          </div>
-        </div>
-      `;
-
-      if (!isViewer && o.id) {
-        card.addEventListener("dragstart", () => {
-          draggedOrder = o;
-          card.classList.add("dragging");
-        });
-        card.addEventListener("dragend", () => {
-          card.classList.remove("dragging");
-          kanban.querySelectorAll(".kanban-col").forEach(c => c.classList.remove("drag-over"));
-        });
+      if (o.status === "Оплачено" && !hasFilter) {
+        paidShown += 1;
+        o.cardEl.style.display = paidShown <= paidLimit ? "" : "none";
+      } else {
+        o.cardEl.style.display = "";
       }
-
-      kanban.querySelector(`[data-cards-for="${o.status}"]`).appendChild(card);
-    });
+    }
 
     COLUMNS.forEach(col => {
-      kanban.querySelector(`[data-count-for="${col.key}"]`).textContent = colCounts[col.key];
-      kanban.querySelector(`[data-sum-for="${col.key}"]`).textContent = fmtRub(colTotals[col.key]);
-      const box = kanban.querySelector(`[data-cards-for="${col.key}"]`);
-      if (colCounts[col.key] === 0) {
-        box.innerHTML = `<div class="empty-soft" style="padding:18px; font-size:12px;">Перетащите заказ сюда</div>`;
-      }
+      colCountEls[col.key].textContent = colCounts[col.key];
+      colSumEls[col.key].textContent = fmtRub(colTotals[col.key]);
+      colEmptyEls[col.key].style.display = colCounts[col.key] === 0 ? "block" : "none";
     });
+
+    const hiddenPaid = hasFilter ? 0 : Math.max(0, colCounts["Оплачено"] - paidLimit);
+    if (hiddenPaid > 0) {
+      paidMoreBtn.style.display = "inline-flex";
+      paidMoreBtn.textContent = `Показать ещё оплаченные (скрыто: ${hiddenPaid})`;
+    } else {
+      paidMoreBtn.style.display = "none";
+    }
   }
 
-  // Настраиваем зоны сброса колонок (Drag & Drop)
+  paidMoreBtn.addEventListener("click", () => {
+    paidLimit += 30;
+    updateVisibilityAndTotals();
+  });
+
   kanban.querySelectorAll(".kanban-col").forEach(colEl => {
     const targetStatus = colEl.dataset.colStatus;
     colEl.addEventListener("dragover", (e) => {
@@ -1417,7 +1510,9 @@ document.addEventListener("DOMContentLoaded", () => {
       const moving = draggedOrder;
       const prevStatus = moving.status;
       moving.status = targetStatus;
-      renderBoard();
+      moving.cardEl.dataset.status = targetStatus;
+      colBoxes[targetStatus].prepend(moving.cardEl);
+      updateVisibilityAndTotals();
 
       try {
         const res = await fetch(`/api/orders/${moving.id}/status`, {
@@ -1428,7 +1523,6 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "Ошибка");
 
-        // Обновляем статус и в скрытой таблице
         const sel = moving.tr.querySelector('select[name="status"]');
         if (sel) sel.value = targetStatus;
         const badge = moving.tr.querySelector("td:nth-child(5) .badge");
@@ -1441,36 +1535,46 @@ document.addEventListener("DOMContentLoaded", () => {
         showToast(`ЗН-${moving.id} (${moving.plate}) → ${targetStatus}${extra}`, false);
       } catch (err) {
         moving.status = prevStatus;
-        renderBoard();
+        moving.cardEl.dataset.status = prevStatus;
+        colBoxes[prevStatus].prepend(moving.cardEl);
+        updateVisibilityAndTotals();
         showToast("Не удалось обновить статус заказа", true);
       }
     });
   });
 
+  let searchTimer = null;
+  searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(updateVisibilityAndTotals, 150);
+  });
+  dateInput.addEventListener("change", updateVisibilityAndTotals);
+
   btnKanban.addEventListener("click", () => {
     viewMode = "kanban";
     localStorage.setItem("gazel_orders_view", "kanban");
     applyViewMode();
+    updateVisibilityAndTotals();
   });
   btnTable.addEventListener("click", () => {
     viewMode = "table";
     localStorage.setItem("gazel_orders_view", "table");
     applyViewMode();
+    updateVisibilityAndTotals();
   });
-  searchInput.addEventListener("input", renderBoard);
-  dateInput.addEventListener("change", renderBoard);
   document.getElementById("ord-today-btn").addEventListener("click", () => {
     dateInput.value = todayIso();
-    renderBoard();
+    updateVisibilityAndTotals();
   });
   document.getElementById("ord-reset-btn").addEventListener("click", () => {
     searchInput.value = "";
     dateInput.value = "";
-    renderBoard();
+    paidLimit = PAID_INITIAL_LIMIT;
+    updateVisibilityAndTotals();
   });
 
   applyViewMode();
-  renderBoard();
+  updateVisibilityAndTotals();
 });
 </script>
 
@@ -1484,7 +1588,7 @@ document.addEventListener("DOMContentLoaded", () => {
   box.innerHTML = `
     <button type="button" class="btn updater-btn" id="crm-update-btn">
       <span>Обновления</span>
-      <span style="opacity:0.7;">v1.3.0</span>
+      <span style="opacity:0.7;">v1.5.0</span>
     </button>
     <div class="updater-status" id="crm-update-status"></div>
   `;
@@ -1640,5 +1744,178 @@ body.is-desktop-app main.main {
 })();
 </script>
 
+
+<style id="ai-drawer-css">
+.ai-fab {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 9500;
+  padding: 11px 18px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%) !important;
+  color: #0b0f17 !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  font-weight: 800 !important;
+  box-shadow: 0 10px 28px rgba(245, 158, 11, 0.38) !important;
+}
+.ai-drawer {
+  position: fixed;
+  top: 0;
+  right: -460px;
+  width: 440px;
+  max-width: 96vw;
+  height: 100vh;
+  z-index: 9600;
+  background: rgba(10, 15, 24, 0.97);
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: -14px 0 40px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  transition: right 0.22s ease;
+}
+.ai-drawer.open { right: 0; }
+.ai-drawer-head {
+  padding: 16px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ai-quick-chips {
+  padding: 10px 14px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.ai-quick-chips button {
+  font-size: 11px !important;
+  padding: 4px 9px !important;
+}
+.ai-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ai-msg {
+  padding: 10px 13px;
+  border-radius: 13px;
+  font-size: 13px;
+  line-height: 1.48;
+  white-space: pre-wrap;
+  max-width: 92%;
+}
+.ai-msg-user {
+  align-self: flex-end;
+  background: rgba(56, 189, 248, 0.20);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #f0f9ff;
+}
+.ai-msg-bot {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: #e2e8f0;
+}
+.ai-input-bar {
+  padding: 12px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  display: flex;
+  gap: 8px;
+}
+@media print {
+  .ai-fab, .ai-drawer { display: none !important; }
+}
+</style>
+
+<button type="button" class="btn ai-fab" id="ai-fab-btn" onclick="openAiDrawer()">✨ YandexGPT</button>
+
+<div class="ai-drawer" id="ai-drawer">
+  <div class="ai-drawer-head">
+    <div>
+      <strong>✨ YandexGPT — Аналитик CRM</strong>
+      <div class="text-muted" style="font-size:11px;">Видит ДДС, заказы, склад, мастеров и должников</div>
+    </div>
+    <div style="display:flex; gap:6px;">
+      <a href="/integrations" class="btn btn-secondary btn-sm" title="Инструменты и настройки">⚙</a>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeAiDrawer()">×</button>
+    </div>
+  </div>
+  <div class="ai-quick-chips">
+    <button type="button" class="btn btn-secondary" onclick="askAiQuick('Какая прибыль и денежный поток за этот месяц?')">💰 Итоги месяца</button>
+    <button type="button" class="btn btn-secondary" onclick="askAiQuick('Кто нам должен деньги и по каким заказ-нарядам?')">💳 Должники</button>
+    <button type="button" class="btn btn-secondary" onclick="askAiQuick('Какие запчасти пора заказывать на склад?')">📦 Дефицит склада</button>
+    <button type="button" class="btn btn-secondary" onclick="askAiQuick('Сравни результаты мастеров за текущий месяц')">🔧 Мастера</button>
+  </div>
+  <div class="ai-messages" id="ai-messages">
+    <div class="ai-msg ai-msg-bot">Привет! Я YandexGPT, подключён к базе «ГазельСервисСпб». Спрашивай про кассу, заказы, должников, склад, мастеров или ремонт ГАЗелей.</div>
+  </div>
+  <div class="ai-input-bar">
+    <input type="text" id="ai-chat-input" placeholder="Спросите что угодно по базе..." onkeydown="if(event.key==='Enter'){sendAiChat();}">
+    <button type="button" class="btn btn-amber btn-sm" id="ai-chat-send-btn" onclick="sendAiChat()">➤</button>
+  </div>
+</div>
+
+<script id="ai-drawer-js">
+let aiChatHistory = [];
+
+function openAiDrawer() {
+  document.getElementById('ai-drawer').classList.add('open');
+  document.getElementById('ai-chat-input').focus();
+}
+function closeAiDrawer() {
+  document.getElementById('ai-drawer').classList.remove('open');
+}
+function appendAiMsg(role, text) {
+  const box = document.getElementById('ai-messages');
+  const div = document.createElement('div');
+  div.className = 'ai-msg ' + (role === 'user' ? 'ai-msg-user' : 'ai-msg-bot');
+  div.textContent = text;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+function askAiQuick(q) {
+  openAiDrawer();
+  document.getElementById('ai-chat-input').value = q;
+  sendAiChat();
+}
+async function sendAiChat() {
+  const inp = document.getElementById('ai-chat-input');
+  const btn = document.getElementById('ai-chat-send-btn');
+  const msg = (inp.value || '').trim();
+  if (!msg) return;
+
+  inp.value = '';
+  appendAiMsg('user', msg);
+  const thinking = appendAiMsg('bot', 'YandexGPT смотрит данные в базе...');
+  btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: msg, history: aiChatHistory }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      thinking.textContent = data.text;
+      aiChatHistory.push({ role: 'user', text: msg }, { role: 'assistant', text: data.text });
+    } else {
+      thinking.textContent = '⚠ ' + (data.error || 'Ошибка YandexGPT');
+    }
+  } catch (e) {
+    thinking.textContent = '⚠ Ошибка соединения с локальным сервером CRM';
+  } finally {
+    btn.disabled = false;
+    const box = document.getElementById('ai-messages');
+    box.scrollTop = box.scrollHeight;
+  }
+}
+</script>
 </body>
 </html>

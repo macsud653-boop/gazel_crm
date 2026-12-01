@@ -49,6 +49,10 @@
         <input type="text" name="phone" id="c-phone" placeholder="+7 (921) 380-67-33">
       </div>
       <div>
+        <label>Email (для отправки ЗН и УПД)</label>
+        <input type="email" name="email" id="c-email" placeholder="client@company.ru">
+      </div>
+      <div>
         <label>Юридический / фактический адрес</label>
         <input type="text" name="address" id="c-address" placeholder="г. Санкт-Петербург...">
       </div>
@@ -127,7 +131,7 @@
       <div class="text-muted" style="margin-top:4px;">
         {% if c.inn %}ИНН: {{ c.inn }}{% endif %}
         {% if c.kpp %} • КПП: {{ c.kpp }}{% endif %}
-        {% if c.phone %} • Тел: {{ c.phone }}{% endif %}
+        {% if c.phone %} • Тел: {{ c.phone }}{% endif %}{% if c.email %} • Email: {{ c.email }}{% endif %}
         {% if c.address %} • Адрес: {{ c.address }}{% endif %}
       </div>
     </div>

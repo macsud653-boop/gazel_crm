@@ -20,6 +20,7 @@ class Client(Base):
     kpp = Column(String, default="")
     ogrn = Column(String, default="")
     phone = Column(String, default="")
+    email = Column(String, default="")
     address = Column(String, default="")
     bank_details = Column(String, default="")
     notes = Column(String, default="")
