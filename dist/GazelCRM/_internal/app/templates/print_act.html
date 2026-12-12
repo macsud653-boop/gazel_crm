@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Акт выполненных работ к ЗН-{{ order.id }}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #111827;
+      background: #fff;
+      margin: 0;
+      padding: 20px 26px;
+      font-size: 12px;
+      line-height: 1.38;
+    }
+    .top-bar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 14px; }
+    .btn-print { padding: 7px 14px; border: 1px solid #d1d5db; border-radius: 6px; background: #f9fafb; color: #111827; cursor: pointer; font-size: 12px; }
+    .btn-print.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+    .exec-box { border-bottom: 1.5px solid #111827; padding-bottom: 8px; margin-bottom: 12px; font-size: 11.5px; }
+    h1 { font-size: 17px; margin: 8px 0 12px 0; font-weight: 700; }
+    .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 11.5px; }
+    .meta-table td { padding: 3px 6px 3px 0; vertical-align: top; }
+    .meta-label { color: #4b5563; width: 120px; white-space: nowrap; }
+    .items-table { width: 100%; border-collapse: collapse; margin-top: 6px; margin-bottom: 10px; font-size: 11px; }
+    .items-table th, .items-table td { border: 1px solid #374151; padding: 5px 6px; }
+    .items-table th { background: #f3f4f6; font-weight: 700; text-align: center; }
+    .num { text-align: right; white-space: nowrap; }
+    .center { text-align: center; }
+    .totals-box { margin-top: 8px; margin-bottom: 12px; font-size: 12px; }
+    .totals-box div { margin-bottom: 3px; }
+    .terms-text { font-size: 11px; color: #1f2937; margin: 10px 0 18px 0; }
+    .terms-text p { margin: 0 0 6px 0; }
+    .signs-wrap { position: relative; display: flex; justify-content: space-between; gap: 36px; margin-top: 24px; padding-top: 10px; }
+    .sign-col { flex: 1; position: relative; min-height: 95px; }
+    .sign-line { margin-top: 34px; border-bottom: 1px solid #111827; width: 85%; }
+    .sign-img { position: absolute; left: 90px; top: 8px; max-width: 150px; max-height: 62px; object-fit: contain; pointer-events: none; }
+    .stamp-img { position: absolute; right: 18px; top: -12px; width: 132px; height: 132px; object-fit: contain; opacity: 0.88; pointer-events: none; }
+    .footer-num { margin-top: 24px; font-size: 10px; color: #6b7280; text-align: right; }
+    @media print { .no-print { display: none !important; } body { padding: 0; } }
+  </style>
+</head>
+<body>
+  {% set cl = order.client if order.client is defined else none %}
+  {% set cr = order.car if order.car is defined else none %}
+  {% set act_dt = order.completed_date if (order.completed_date is defined and order.completed_date) else (order.created_date if order.created_date is defined else none) %}
+  {% set zn_dt = order.created_date if (order.created_date is defined and order.created_date) else none %}
+  {% set mileage_val = order.mileage if order.mileage is defined else '' %}
+  {% set vin_val = cr.vin if (cr and cr.vin is defined and cr.vin) else (order.vin if order.vin is defined else '—') %}
+  {% set plate_val = order.car_number if order.car_number is defined else (cr.plate_number if (cr and cr.plate_number is defined) else '—') %}
+  {% set model_val = order.car_model if (order.car_model is defined and order.car_model) else (cr.model if (cr and cr.model is defined and cr.model) else 'ГАЗ ГАЗЕЛЬ') %}
+
+  <div class="top-bar no-print">
+    <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; margin-right:8px;">
+      <input type="checkbox" id="toggle-stamp-act" {% if show_stamp %}checked{% endif %} onchange="applyStampToggle()">
+      <span>Печать на документе</span>
+    </label>
+    <button type="button" class="btn-print primary" onclick="window.print()">🖨 Печать / PDF</button>
+    <button type="button" class="btn-print" onclick="window.close()">Закрыть</button>
+  </div>
+
+  <div class="exec-box">
+    <strong>Исполнитель:</strong> ИП Зайцев Александр Викторович, ИНН 781641877732, ОГРНИП 326784700383692<br>
+    190000, г. Санкт-Петербург, Новосаратовка, Рабочая ул., 4 ст3
+  </div>
+
+  <h1>Акт выполненных работ от {{ act_dt.strftime('%d.%m.%Y') if act_dt else today_str }} к заказ-наряду № ЗН-{{ order.id }}{% if zn_dt %} от {{ zn_dt.strftime('%d.%m.%Y') }}{% endif %}</h1>
+
+  <table class="meta-table">
+    <tr>
+      <td class="meta-label">Заказчик:</td>
+      <td><strong>{{ cl.name if (cl and cl.name is defined) else 'Частное лицо' }}</strong>{% if cl and cl.inn is defined and cl.inn %}, ИНН {{ cl.inn }}{% endif %}{% if cl and cl.kpp is defined and cl.kpp %}, КПП {{ cl.kpp }}{% endif %}{% if cl and cl.ogrn is defined and cl.ogrn %}, ОГРН {{ cl.ogrn }}{% endif %}</td>
+    </tr>
+    <tr>
+      <td class="meta-label">Адрес, тел.:</td>
+      <td>{{ cl.address if (cl and cl.address is defined and cl.address) else '' }}{% if cl and cl.phone is defined and cl.phone %}{% if cl.address is defined and cl.address %}, {% endif %}тел.: {{ cl.phone }}{% endif %}</td>
+    </tr>
+    <tr>
+      <td class="meta-label">Модель:</td>
+      <td>{{ model_val }}</td>
+    </tr>
+    <tr>
+      <td class="meta-label">Пробег:</td>
+      <td>{{ mileage_val or '—' }}{% if mileage_val and ('км' not in (mileage_val|string)) %} км{% endif %}</td>
+    </tr>
+    <tr>
+      <td class="meta-label">VIN-номер:</td>
+      <td>{{ vin_val or '—' }}</td>
+    </tr>
+    <tr>
+      <td class="meta-label">Гос. номер:</td>
+      <td>{{ plate_val or '—' }}</td>
+    </tr>
+    <tr>
+      <td class="meta-label">Плательщик:</td>
+      <td>{{ cl.name if (cl and cl.name is defined) else 'Частное лицо' }}{% if cl and cl.inn is defined and cl.inn %}, ИНН {{ cl.inn }}{% endif %}{% if cl and cl.kpp is defined and cl.kpp %}, КПП {{ cl.kpp }}{% endif %}{% if cl and cl.ogrn is defined and cl.ogrn %}, ОГРН {{ cl.ogrn }}{% endif %}{% if cl and cl.address is defined and cl.address %}, {{ cl.address }}{% endif %}</td>
+    </tr>
+  </table>
+
+  <table class="items-table">
+    <thead>
+      <tr>
+        <th style="width:36px;">№</th>
+        <th style="width:85px;">Код</th>
+        <th>Наименование работ / запчастей</th>
+        <th style="width:52px;">Ед.</th>
+        <th style="width:65px;">Кол-во</th>
+        <th style="width:85px;">Цена, ₽</th>
+        <th style="width:95px;">Сумма, ₽</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% set ns = namespace(idx=0, total=0.0) %}
+      {% for item in (order.items if order.items is defined else []) %}
+        {% if item.work_name is defined and item.work_name %}
+          {% set ns.idx = ns.idx + 1 %}
+          {% set w_qty = (item.work_qty if (item.work_qty is defined and item.work_qty) else 1)|float %}
+          {% set w_price = (item.work_price if (item.work_price is defined and item.work_price) else 0)|float %}
+          {% set w_sum = w_qty * w_price %}
+          {% set ns.total = ns.total + w_sum %}
+          <tr>
+            <td class="center">{{ ns.idx }}</td>
+            <td class="center">{{ item.work_code if (item.work_code is defined and item.work_code) else '—' }}</td>
+            <td>{{ item.work_name }}</td>
+            <td class="center">н/ч</td>
+            <td class="num">{{ w_qty }}</td>
+            <td class="num">{{ "%.2f"|format(w_price) }}</td>
+            <td class="num">{{ "%.2f"|format(w_sum) }}</td>
+          </tr>
+        {% endif %}
+        {% if item.part_name is defined and item.part_name %}
+          {% set ns.idx = ns.idx + 1 %}
+          {% set p_qty = (item.part_qty if (item.part_qty is defined and item.part_qty) else 1)|float %}
+          {% set is_cp = item.is_client_part if item.is_client_part is defined else false %}
+          {% set p_price = 0 if is_cp else ((item.part_sell_price if (item.part_sell_price is defined and item.part_sell_price) else 0)|float) %}
+          {% set p_sum = p_qty * p_price %}
+          {% set ns.total = ns.total + p_sum %}
+          {% set prt = item.part if item.part is defined else none %}
+          <tr>
+            <td class="center">{{ ns.idx }}</td>
+            <td class="center">{{ prt.internal_code if (prt and prt.internal_code is defined and prt.internal_code) else (item.part_sku if (item.part_sku is defined and item.part_sku) else '—') }}</td>
+            <td>{{ item.part_name }}{% if is_cp %} (материал заказчика){% endif %}</td>
+            <td class="center">{{ prt.unit if (prt and prt.unit is defined and prt.unit) else 'шт' }}</td>
+            <td class="num">{{ p_qty }}</td>
+            <td class="num">{{ "%.2f"|format(p_price) }}</td>
+            <td class="num">{{ "%.2f"|format(p_sum) }}</td>
+          </tr>
+        {% endif %}
+      {% endfor %}
+      {% if ns.idx == 0 %}
+        <tr><td colspan="7" class="center">Позиции не указаны</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+
+  {% set final_sum = (order.client_total if (order.client_total is defined and order.client_total) else ns.total)|float %}
+  <div class="totals-box">
+    <div><strong>Итого: {{ "%.2f"|format(final_sum) }} ₽</strong></div>
+    <div>Сумма документа: <strong>{{ "%.2f"|format(final_sum) }} ₽</strong> (Без НДС)</div>
+    <div>Статус оплаты: {{ order.status if order.status is defined else '' }}</div>
+    <div>Всего наименований: {{ ns.idx }}, на сумму {{ "%.2f"|format(final_sum) }} ₽</div>
+  </div>
+
+  <div class="terms-text">
+    <p>Вышеперечисленные работы (услуги) выполнены полностью и в срок. Заказчик претензий по объёму, качеству и срокам оказания услуг не имеет.</p>
+    <p>Исполнитель несёт гарантийные обязательства при условии соблюдения заказчиком правил эксплуатации автомобиля и рекомендаций исполнителя.</p>
+  </div>
+
+  <div class="signs-wrap">
+    <div class="sign-col">
+      <div><strong>Заказчик:</strong> {{ cl.name if (cl and cl.name is defined) else '' }}</div>
+      <div class="sign-line"></div>
+    </div>
+    <div class="sign-col">
+      <div><strong>Исполнитель:</strong> ИП Зайцев А. В.</div>
+      <div class="sign-line"></div>
+      {% if signature_url %}
+      <img src="{{ signature_url }}" alt="Подпись" class="sign-img doc-stamp-el" style="{% if not show_stamp %}display:none;{% endif %}">
+      {% endif %}
+      {% if stamp_url %}
+      <img id="doc-stamp-img" class="stamp-img doc-stamp-el" src="{{ stamp_url }}" alt="Печать" class="stamp-img" style="{% if not show_stamp %}display:none;{% endif %}">
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="footer-num">Акт к ЗН-{{ order.id }}</div>
+
+  <script>
+    function applyStampToggle() {
+      const checked = document.getElementById('toggle-stamp-act').checked;
+      const img = document.getElementById('doc-stamp-img');
+      document.querySelectorAll('.doc-stamp-el').forEach(el => { el.style.display = checked ? 'block' : 'none'; });
+      const url = new URL(window.location.href);
+      url.searchParams.set('stamp', checked ? '1' : '0');
+      window.history.replaceState({}, '', url);
+    }
+  </script>
+</body>
+</html>

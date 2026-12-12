@@ -18,7 +18,7 @@
       </div>
       <div>
         <label>Ставка по умолчанию (%)</label>
-        <input type="number" step="0.5" name="default_percent" value="40" required>
+        <input type="number" step="any" name="default_percent" value="40" required>
       </div>
       <div>
         <label>Телефон</label>
@@ -172,7 +172,7 @@
       <div class="form-grid">
         <div>
           <label>Новый процент (%)</label>
-          <input type="number" step="0.5" min="0" max="100" name="percent" value="{{ m.default_percent }}" required>
+          <input type="number" step="any" min="0" max="100" name="percent" value="{{ m.default_percent }}" required>
         </div>
         <div>
           <label>К каким заказам применить</label>
@@ -214,7 +214,7 @@
         </div>
         <div>
           <label>Сумма (₽)</label>
-          <input type="number" step="0.01" name="amount" value="{{ s.remaining if s.remaining > 0 else '' }}" required placeholder="0.00">
+          <input type="number" step="any" name="amount" value="{{ s.remaining if s.remaining > 0 else '' }}" required placeholder="0.00">
         </div>
         <div>
           <label>Счет списания в ДДС</label>
@@ -254,7 +254,7 @@
         </div>
         <div>
           <label>Сумма (₽)</label>
-          <input type="number" step="0.01" name="amount" required placeholder="0.00">
+          <input type="number" step="any" name="amount" required placeholder="0.00">
         </div>
         <div>
           <label>Причина / Комментарий</label>
@@ -279,7 +279,7 @@
         </div>
         <div>
           <label>Ставка по умолчанию (%)</label>
-          <input type="number" step="0.5" name="default_percent" value="{{ m.default_percent }}" required>
+          <input type="number" step="any" name="default_percent" value="{{ m.default_percent }}" required>
         </div>
         <div>
           <label>Телефон</label>
@@ -398,5 +398,68 @@ function clearDatesAndSubmit(form) {
   form.querySelector('input[name="date_to"]').value = '';
   form.submit();
 }
+</script>
+
+<!-- СВОДКА ЗАРПЛАТЫ ЗА ТЕКУЩИЙ МЕСЯЦ И ОКНО ДОЛГА ПЕРЕД СОТРУДНИКАМИ -->
+<div id="masters-debt-modal" style="display:none; position:fixed; inset:0; z-index:9993; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:100%; max-width:680px; margin:0; border-color:rgba(245,158,11,0.5) !important;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 style="margin:0;">💳 Долг сервиса перед сотрудниками</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('masters-debt-modal').style.display='none'">×</button>
+    </div>
+    <p class="text-muted" style="font-size:12.5px; margin-bottom:12px;">
+      Зарплата за новый месяц считается с нуля. Здесь показан накопленный неоплаченный долг перед каждым мастером (включая прошлые месяцы).
+    </p>
+    <div id="masters-debt-table-wrap">Загрузка...</div>
+  </div>
+</div>
+
+<script id="masters-debt-js">
+(function() {
+  async function initMastersDebtWidget() {
+    try {
+      const res = await fetch('/api/masters/salary-summary');
+      const data = await res.json();
+      if (!data.ok) return;
+
+      const host = document.querySelector('main, .main, .content, .page-content') || document.body;
+      const bar = document.createElement('div');
+      bar.className = 'card';
+      bar.style.cssText = 'margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; border-color:rgba(245,158,11,0.35);';
+      bar.innerHTML =
+        `<div>` +
+        `<div style="font-size:12px; color:#94a3b8;">Начислено за текущий месяц (${data.month_label}, с нуля)</div>` +
+        `<div style="font-size:20px; font-weight:700; color:#f8fafc;">${data.total_month_earned.toLocaleString('ru-RU')} ₽</div>` +
+        `</div>` +
+        `<div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">` +
+        `<div><div style="font-size:12px; color:#94a3b8;">Общий долг перед сотрудниками</div>` +
+        `<div style="font-size:20px; font-weight:700; color:${data.total_debt > 0 ? '#fbbf24' : '#34d399'};">${data.total_debt.toLocaleString('ru-RU')} ₽</div></div>` +
+        `<button type="button" class="btn btn-amber" onclick="document.getElementById('masters-debt-modal').style.display='flex'">💳 Окно долга по мастерам</button>` +
+        `</div>`;
+
+      const h1 = host.querySelector('h1, h2');
+      if (h1 && h1.parentNode) h1.parentNode.insertBefore(bar, h1.nextSibling);
+      else host.prepend(bar);
+
+      let html = '<table style="width:100%; border-collapse:collapse; font-size:13px;"><thead><tr>' +
+        '<th style="text-align:left; padding:8px; border-bottom:1px solid rgba(255,255,255,0.1);">Сотрудник</th>' +
+        '<th style="text-align:right; padding:8px; border-bottom:1px solid rgba(255,255,255,0.1);">За тек. месяц</th>' +
+        '<th style="text-align:right; padding:8px; border-bottom:1px solid rgba(255,255,255,0.1);">Долг прошлых мес.</th>' +
+        '<th style="text-align:right; padding:8px; border-bottom:1px solid rgba(255,255,255,0.1);">Итого наш долг</th>' +
+        '</tr></thead><tbody>';
+      data.masters.forEach(m => {
+        html += `<tr>` +
+          `<td style="padding:8px; border-bottom:1px solid rgba(255,255,255,0.06);"><strong>${m.name}</strong></td>` +
+          `<td style="padding:8px; text-align:right; border-bottom:1px solid rgba(255,255,255,0.06);">${m.month_earned.toLocaleString('ru-RU')} ₽</td>` +
+          `<td style="padding:8px; text-align:right; border-bottom:1px solid rgba(255,255,255,0.06);">${m.past_debt.toLocaleString('ru-RU')} ₽</td>` +
+          `<td style="padding:8px; text-align:right; font-weight:700; color:${m.total_debt > 0 ? '#fbbf24' : '#34d399'}; border-bottom:1px solid rgba(255,255,255,0.06);">${m.total_debt.toLocaleString('ru-RU')} ₽</td>` +
+          `</tr>`;
+      });
+      html += '</tbody></table>';
+      document.getElementById('masters-debt-table-wrap').innerHTML = html;
+    } catch (e) {}
+  }
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', initMastersDebtWidget) : initMastersDebtWidget();
+})();
 </script>
 {% endblock %}

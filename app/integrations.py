@@ -171,12 +171,51 @@ def html_to_pdf_bytes(html_content: str) -> Optional[bytes]:
     return None
 
 
-def render_order_document(templates, order: models.Order, doc_kind: str) -> tuple[str, bytes, str]:
-    tpl_name = "print_upd.html" if doc_kind == "upd" else "print_order.html"
-    prefix = "UPD" if doc_kind == "upd" else "ZakazNaryad"
+def _get_local_signature_data_uri() -> str:
+    for p in (Path("app/static/stamps/company_signature.png"), Path("app/static/stamps/company_signature.jpg")):
+        if p.exists():
+            b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+            mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+            return f"data:{mime};base64,{b64}"
+    return ""
+
+
+def _get_local_stamp_data_uri() -> str:
+    for p in (Path("app/static/stamps/company_stamp.png"), Path("app/static/stamps/company_stamp.jpg")):
+        if p.exists():
+            b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+            mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+            return f"data:{mime};base64,{b64}"
+    return ""
+
+
+def render_order_document(
+    templates,
+    order: models.Order,
+    doc_kind: str,
+    include_stamp: bool = False,
+) -> tuple[str, bytes, str]:
+    if doc_kind == "act":
+        tpl_name = "print_act.html"
+        prefix = "Akt"
+    elif doc_kind == "upd":
+        tpl_name = "print_upd.html"
+        prefix = "UPD"
+    else:
+        tpl_name = "print_order.html"
+        prefix = "ZakazNaryad"
+
     clean_plate = re.sub(r"[^0-9A-Za-zА-Яа-я_-]", "", order.car_number or "auto")
     template = templates.env.get_template(tpl_name)
-    html_str = template.render(order=order, today_str=date.today().strftime("%d.%m.%Y"))
+    stamp_uri = _get_local_stamp_data_uri() if include_stamp else ""
+    sign_uri = _get_local_signature_data_uri() if include_stamp else ""
+    html_str = template.render(
+        order=order,
+        today_str=date.today().strftime("%d.%m.%Y"),
+        stamp_url=stamp_uri,
+        signature_url=sign_uri,
+        show_stamp=bool(include_stamp and (stamp_uri or sign_uri)),
+    )
 
     pdf_bytes = html_to_pdf_bytes(html_str)
     if pdf_bytes:
@@ -793,7 +832,9 @@ def register_integrations(app, templates):
         subject = (body.get("subject") or f"Заказ-наряд № ЗН-{order.id}").strip()
         text_body = body.get("body") or ""
         attach_zn = bool(body.get("attach_zn", True))
+        attach_act = bool(body.get("attach_act", False))
         attach_upd = bool(body.get("attach_upd", False))
+        include_stamp = bool(body.get("include_stamp", False))
         save_client_email = bool(body.get("save_client_email", True))
 
         if save_client_email and order.client and to_email and "@" in to_email:
@@ -802,9 +843,23 @@ def register_integrations(app, templates):
 
         attachments = []
         if attach_zn:
-            attachments.append(render_order_document(templates, order, "order"))
+            attachments.append(render_order_document(templates, order, "order", include_stamp=include_stamp))
+        if attach_act:
+            attachments.append(render_order_document(templates, order, "act", include_stamp=include_stamp))
         if attach_upd:
-            attachments.append(render_order_document(templates, order, "upd"))
+            attachments.append(render_order_document(templates, order, "upd", include_stamp=include_stamp))
+
+        for ef in (body.get("extra_files") or []):
+            try:
+                fname = (ef.get("filename") or "file.bin").strip()
+                b64_data = ef.get("content_b64") or ""
+                if "," in b64_data:
+                    b64_data = b64_data.split(",", 1)[1]
+                raw_bytes = base64.b64decode(b64_data)
+                ext = Path(fname).suffix.lstrip(".").lower() or "bin"
+                attachments.append((fname, raw_bytes, ext))
+            except Exception:
+                pass
 
         res = send_smtp_email(to_email, subject, text_body, attachments)
         if res.get("ok"):

@@ -52,6 +52,7 @@
   <button type="button" class="btn btn-secondary" id="tab-btn-ydisk" onclick="switchIntTab('ydisk')">☁ Яндекс Диск</button>
   <button type="button" class="btn btn-secondary" id="tab-btn-gdrive" onclick="switchIntTab('gdrive')">🛡 Google Диск (Бэкап)</button>
   <button type="button" class="btn btn-secondary" id="tab-btn-aiconfig" onclick="switchIntTab('aiconfig')">⚙ Настройки YandexGPT</button>
+  <button type="button" class="btn btn-secondary" id="tab-btn-stamp" onclick="switchIntTab('stamp')">🖋 Печать и подпись</button>
 </div>
 
 <!-- ВКЛАДКА 1: ИИ-ИНСТРУМЕНТЫ -->
@@ -113,7 +114,7 @@
       </div>
       <div>
         <label>Наценка % (необязательно)</label>
-        <input type="number" step="1" id="inv-res-markup" placeholder="Например: 20" oninput="recalcInvSellPrices()">
+        <input type="number" step="any" id="inv-res-markup" placeholder="Например: 20" oninput="recalcInvSellPrices()">
       </div>
     </div>
 
@@ -176,7 +177,7 @@
       </div>
       <div>
         <label>Порт (465 SSL для Яндекса)</label>
-        <input type="number" id="cfg-smtp-port" value="{{ cfg.smtp_port }}">
+        <input step="any" type="number" id="cfg-smtp-port" value="{{ cfg.smtp_port }}">
       </div>
       <div>
         <label>Яндекс почта отправителя *</label>
@@ -321,9 +322,51 @@
   </div>
 </div>
 
+
+<!-- ВКЛАДКА 6: ПЕЧАТЬ И ПОДПИСЬ ОРГАНИЗАЦИИ -->
+<div id="tab-pane-stamp" class="int-tab-pane">
+  <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:16px;">
+    <div class="card">
+      <h3 style="margin-bottom:8px;">🔵 Печать организации</h3>
+      <p class="text-muted" style="margin-bottom:12px;">
+        Загрузите скан печати (лучше <code>PNG</code> с прозрачным фоном). Подставляется в Акты, групповую печать и PDF-письма, только когда включена галочка.
+      </p>
+      <div style="margin-bottom:10px;">
+        <input type="file" id="int-stamp-file" accept=".png,.jpg,.jpeg">
+      </div>
+      <div id="int-stamp-preview" style="min-height:110px; display:flex; align-items:center; justify-content:center; border:1px dashed rgba(255,255,255,0.16); border-radius:12px; margin-bottom:12px; padding:10px; background:rgba(255,255,255,0.02);">
+        <span class="text-muted">Загрузка...</span>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button type="button" class="btn btn-amber" onclick="uploadMediaAsset('stamp')">Сохранить печать</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="deleteMediaAsset('stamp')">Удалить</button>
+        <span id="int-stamp-status" class="text-muted"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:8px;">✍ Подпись исполнителя</h3>
+      <p class="text-muted" style="margin-bottom:12px;">
+        Загрузите скан подписи на прозрачном фоне (<code>PNG</code>) или на белом листе (<code>JPG</code>). Выводится рядом с печатью на строке «Исполнитель».
+      </p>
+      <div style="margin-bottom:10px;">
+        <input type="file" id="int-sign-file" accept=".png,.jpg,.jpeg">
+      </div>
+      <div id="int-sign-preview" style="min-height:110px; display:flex; align-items:center; justify-content:center; border:1px dashed rgba(255,255,255,0.16); border-radius:12px; margin-bottom:12px; padding:10px; background:rgba(255,255,255,0.02);">
+        <span class="text-muted">Загрузка...</span>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button type="button" class="btn btn-amber" onclick="uploadMediaAsset('signature')">Сохранить подпись</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="deleteMediaAsset('signature')">Удалить</button>
+        <span id="int-sign-status" class="text-muted"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 function switchIntTab(tab) {
-  ['ai', 'mail', 'ydisk', 'gdrive', 'aiconfig'].forEach(t => {
+  ['ai', 'mail', 'ydisk', 'gdrive', 'aiconfig', 'stamp'].forEach(t => {
     document.getElementById('tab-pane-' + t).classList.toggle('active', t === tab);
     document.getElementById('tab-btn-' + t).className = t === tab ? 'btn btn-primary' : 'btn btn-secondary';
   });
@@ -478,10 +521,10 @@ async function parseInvoiceWithAi() {
       tr.innerHTML = `
         <td><input type="text" class="inv-sku" value="${(item.sku || '').replace(/"/g, '&quot;')}"></td>
         <td><input type="text" class="inv-name" value="${(item.name || '').replace(/"/g, '&quot;')}"></td>
-        <td><input type="number" step="0.5" class="inv-qty" value="${item.quantity || 1}"></td>
+        <td><input type="number" step="any" class="inv-qty" value="${item.quantity || 1}"></td>
         <td><input type="text" class="inv-unit" value="${item.unit || 'шт'}"></td>
-        <td><input type="number" step="0.01" class="inv-buy" value="${buy}" oninput="recalcInvSellPrices()"></td>
-        <td><input type="number" step="0.01" class="inv-sell" value="${buy}"></td>
+        <td><input type="number" step="any" class="inv-buy" value="${buy}" oninput="recalcInvSellPrices()"></td>
+        <td><input type="number" step="any" class="inv-sell" value="${buy}"></td>
         <td><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove()">×</button></td>
       `;
       tbody.appendChild(tr);
@@ -580,5 +623,59 @@ async function runFounderBrief() {
   const data = await res.json();
   body.textContent = data.ok ? data.text : ('Ошибка: ' + data.error);
 }
+
+async function loadStampAndSignPreviews() {
+  try {
+    const [r1, r2] = await Promise.all([
+      fetch('/api/stamp/status').then(r => r.json()),
+      fetch('/api/signature/status').then(r => r.json()),
+    ]);
+    const sp = document.getElementById('int-stamp-preview');
+    const sgn = document.getElementById('int-sign-preview');
+    if (sp) {
+      sp.innerHTML = (r1.has_stamp && r1.stamp_url)
+        ? `<img src="${r1.stamp_url}" alt="Печать" style="max-height:110px; object-fit:contain;">`
+        : '<span class="text-muted">Печать ещё не загружена</span>';
+    }
+    if (sgn) {
+      sgn.innerHTML = (r2.has_signature && r2.signature_url)
+        ? `<img src="${r2.signature_url}" alt="Подпись" style="max-height:95px; object-fit:contain;">`
+        : '<span class="text-muted">Подпись ещё не загружена</span>';
+    }
+  } catch (e) {}
+}
+
+async function uploadMediaAsset(kind) {
+  const isStamp = kind === 'stamp';
+  const fileInp = document.getElementById(isStamp ? 'int-stamp-file' : 'int-sign-file');
+  const st = document.getElementById(isStamp ? 'int-stamp-status' : 'int-sign-status');
+  if (!fileInp.files || !fileInp.files[0]) {
+    st.textContent = 'Выберите файл PNG или JPG';
+    return;
+  }
+  const fd = new FormData();
+  fd.append('file', fileInp.files[0]);
+  st.textContent = 'Загружаю...';
+  const url = isStamp ? '/api/stamp/upload' : '/api/signature/upload';
+  const res = await fetch(url, { method: 'POST', body: fd });
+  const data = await res.json();
+  st.textContent = data.ok ? '✓ Сохранено' : ('Ошибка: ' + data.error);
+  st.style.color = data.ok ? '#6ee7b7' : '#fca5a5';
+  if (data.ok) loadStampAndSignPreviews();
+}
+
+async function deleteMediaAsset(kind) {
+  const isStamp = kind === 'stamp';
+  const url = isStamp ? '/api/stamp/delete' : '/api/signature/delete';
+  const res = await fetch(url, { method: 'POST' });
+  const data = await res.json();
+  if (data.ok) {
+    loadStampAndSignPreviews();
+    if (typeof showToast === 'function') showToast(data.message, false);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', loadStampAndSignPreviews);
+
 </script>
 {% endblock %}

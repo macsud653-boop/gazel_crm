@@ -6,3 +6,4 @@ __pycache__/
 integrations_config.json
 sync_config.json
 gazel.db*
+app/static/stamps/*

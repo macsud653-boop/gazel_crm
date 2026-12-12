@@ -1050,6 +1050,7 @@ body::before {
   <a href="/integrations" class="rail-btn" title="Яндекс ИИ, Почта и Диск" data-path="/integrations">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
   </a>
+  <a href="/orders" onclick="if(typeof openStampModal==='function'){event.preventDefault();openStampModal();}" class="nav-link" title="Печать организации"><span class="hs-nav-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span><span class="hs-nav-label">Печать организации</span></a>
   <a href="/sync" class="rail-btn" title="Яндекс Диск" data-path="/sync">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
   </a>
@@ -1588,7 +1589,7 @@ document.addEventListener("DOMContentLoaded", () => {
   box.innerHTML = `
     <button type="button" class="btn updater-btn" id="crm-update-btn">
       <span>Обновления</span>
-      <span style="opacity:0.7;">v1.5.0</span>
+      <span style="opacity:0.7;">v1.5.6</span>
     </button>
     <div class="updater-status" id="crm-update-status"></div>
   `;
@@ -1917,5 +1918,166 @@ async function sendAiChat() {
   }
 }
 </script>
+
+
+
+
+
+
+<!-- ЕДИНОЕ ВЫДВИЖНОЕ БОКОВОЕ МЕНЮ (UNIVERSAL) -->
+<style id="hs-u-css">
+.hs-u-hide-rail {
+  display: none !important;
+}
+aside.sidebar,
+nav.sidebar,
+.sidebar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  bottom: 0 !important;
+  width: 64px !important;
+  min-width: 64px !important;
+  max-width: 64px !important;
+  padding: 12px 8px !important;
+  z-index: 9000 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  background: rgba(10, 16, 27, 0.97) !important;
+  backdrop-filter: blur(18px) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.09) !important;
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              max-width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.2s ease !important;
+  scrollbar-width: none;
+}
+.sidebar::-webkit-scrollbar {
+  display: none;
+}
+.sidebar:hover {
+  width: 256px !important;
+  max-width: 256px !important;
+  box-shadow: 18px 0 46px rgba(0, 0, 0, 0.65) !important;
+}
+main,
+.main,
+.content,
+.main-content,
+.page-content {
+  margin-left: 64px !important;
+  width: calc(100% - 64px) !important;
+  max-width: none !important;
+}
+.sidebar a.hs-u-item {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 10px 12px !important;
+  margin-bottom: 4px !important;
+  border-radius: 12px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-decoration: none !important;
+}
+.sidebar:not(:hover) a.hs-u-item {
+  justify-content: center !important;
+  padding: 10px 0 !important;
+  gap: 0 !important;
+}
+.hs-u-icon {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  color: #cbd5e1;
+}
+.sidebar a.hs-u-item.active .hs-u-icon,
+.sidebar a.hs-u-item:hover .hs-u-icon {
+  color: #fbbf24;
+}
+.hs-u-label {
+  display: none;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+.sidebar:hover .hs-u-label {
+  display: inline-block;
+}
+.sidebar:not(:hover) .hs-u-hide {
+  display: none !important;
+}
+@media print {
+  .sidebar, .hs-u-hide-rail { display: none !important; }
+  main, .main, .content, .main-content { margin-left: 0 !important; width: 100% !important; }
+}
+</style>
+
+<script id="hs-u-js">
+(function() {
+  function initUniversalSidebar() {
+    const sidebar = document.querySelector('aside.sidebar, nav.sidebar, .sidebar, aside');
+    if (!sidebar) return;
+    sidebar.classList.add('sidebar');
+
+    // Прячем отдельную левую полоску с иконками, если она есть
+    document.querySelectorAll('aside, nav, div').forEach(el => {
+      if (el === sidebar || el.contains(sidebar) || sidebar.contains(el)) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.width <= 76 && r.height > 300 && r.left <= 20) {
+        el.classList.add('hs-u-hide-rail');
+      }
+    });
+
+    const iconByPath = {
+      '/': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
+      '/dashboard': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
+      '/orders': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+      '/clients': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>',
+      '/warehouse': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>',
+      '/finance': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
+      '/masters': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+      '/integrations': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>',
+      '/sync': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
+    };
+    const stampIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>';
+
+    // Обрабатываем ВСЕ навигационные ссылки внутри сайдбара
+    sidebar.querySelectorAll('a[href]').forEach(a => {
+      const href = (a.getAttribute('href') || '').split('?')[0];
+      const rawText = (a.textContent || '').replace(/^✨\s*/, '').trim();
+      if (!rawText || /выйти|logout/i.test(rawText) || /газель\s*сервис/i.test(rawText)) return;
+
+      let svg = iconByPath[href];
+      if (!svg && /печать/i.test(rawText)) svg = stampIcon;
+      if (!svg) return;
+
+      a.classList.add('hs-u-item');
+      a.setAttribute('title', rawText);
+      a.innerHTML = `<span class="hs-u-icon">${svg}</span><span class="hs-u-label">${rawText}</span>`;
+    });
+
+    // Прячем текстовые элементы вне иконок и логотипа «Г» в свёрнутом состоянии
+    sidebar.querySelectorAll('div, span, p, small, button, a').forEach(el => {
+      if (el.closest('a.hs-u-item')) return;
+      if (el.querySelector('a.hs-u-item, svg')) return;
+      const t = (el.textContent || '').trim();
+      if (!t || t === 'Г') return;
+      if (el.children.length === 0) {
+        el.classList.add('hs-u-hide');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initUniversalSidebar);
+  } else {
+    initUniversalSidebar();
+  }
+})();
+</script>
+<!-- /ЕДИНОЕ ВЫДВИЖНОЕ БОКОВОЕ МЕНЮ (UNIVERSAL) -->
 </body>
 </html>

@@ -2433,3 +2433,367 @@ async def api_install_update(body: dict):
 
 from app.integrations import register_integrations
 register_integrations(app, templates)
+
+
+from app.warehouse_import import register_warehouse_import
+register_warehouse_import(app)
+
+
+# ==================== АКТЫ ВЫПОЛНЕННЫХ РАБОТ, ГРУППОВАЯ ПЕЧАТЬ И ПЕЧАТЬ ОРГАНИЗАЦИИ ====================
+import traceback as _tb
+from datetime import date as _date_cls
+from fastapi import Depends as _Depends, File as _File, Request as _Request, UploadFile as _UploadFile
+from fastapi.responses import FileResponse as _FileResponse, HTMLResponse as _HTMLResponse, JSONResponse as _JSONResponse
+from sqlalchemy.orm import Session as _Session, joinedload as _joinedload, selectinload as _selectinload
+from app import models as _models
+from app.database import get_db as _get_db
+
+_STAMP_DIR = Path("app/static/stamps")
+_STAMP_FILE_PNG = _STAMP_DIR / "company_stamp.png"
+_STAMP_FILE_JPG = _STAMP_DIR / "company_stamp.jpg"
+
+
+def _get_existing_stamp_path():
+    if _STAMP_FILE_PNG.exists():
+        return _STAMP_FILE_PNG
+    if _STAMP_FILE_JPG.exists():
+        return _STAMP_FILE_JPG
+    return None
+
+
+def _get_stamp_url() -> str:
+    p = _get_existing_stamp_path()
+    if not p:
+        return ""
+    return f"/api/stamp/image?v={int(p.stat().st_mtime)}"
+
+
+@app.get("/api/stamp/image")
+def api_stamp_image():
+    p = _get_existing_stamp_path()
+    if not p:
+        return _JSONResponse({"ok": False, "error": "Печать не загружена"}, status_code=404)
+    media = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+    return _FileResponse(str(p), media_type=media)
+
+
+@app.get("/api/stamp/status")
+def api_stamp_status():
+    p = _get_existing_stamp_path()
+    return {
+        "ok": True,
+        "has_stamp": bool(p),
+        "stamp_url": _get_stamp_url() if p else "",
+    }
+
+
+@app.post("/api/stamp/upload")
+async def api_stamp_upload(file: _UploadFile = _File(...)):
+    if not file or not file.filename:
+        return {"ok": False, "error": "Выберите файл картинки печати (PNG или JPG)."}
+    raw = await file.read()
+    if not raw or len(raw) > 8 * 1024 * 1024:
+        return {"ok": False, "error": "Файл пустой или больше 8 МБ."}
+
+    _STAMP_DIR.mkdir(parents=True, exist_ok=True)
+    for old in (_STAMP_FILE_PNG, _STAMP_FILE_JPG):
+        if old.exists():
+            old.unlink()
+
+    ext = Path(file.filename).suffix.lower()
+    if ext in (".jpg", ".jpeg"):
+        _STAMP_FILE_JPG.write_bytes(raw)
+    else:
+        _STAMP_FILE_PNG.write_bytes(raw)
+
+    return {
+        "ok": True,
+        "has_stamp": True,
+        "stamp_url": _get_stamp_url(),
+        "message": "Картинка печати сохранена. При печати или отправке документов можно включать и отключать её по желанию.",
+    }
+
+
+@app.post("/api/stamp/delete")
+def api_stamp_delete():
+    for old in (_STAMP_FILE_PNG, _STAMP_FILE_JPG):
+        if old.exists():
+            old.unlink()
+    return {"ok": True, "has_stamp": False, "message": "Картинка печати удалена."}
+
+
+def _load_orders_for_print(db: _Session, order_ids):
+    q = db.query(_models.Order)
+    if hasattr(_models.Order, "client"):
+        q = q.options(_joinedload(_models.Order.client))
+    if hasattr(_models.Order, "car"):
+        q = q.options(_joinedload(_models.Order.car))
+    if hasattr(_models.Order, "master"):
+        q = q.options(_joinedload(_models.Order.master))
+    if hasattr(_models.Order, "items"):
+        if hasattr(_models.OrderItem, "part"):
+            q = q.options(_selectinload(_models.Order.items).joinedload(_models.OrderItem.part))
+        else:
+            q = q.options(_selectinload(_models.Order.items))
+    return q.filter(_models.Order.id.in_(order_ids)).order_by(_models.Order.id.asc()).all()
+
+
+@app.get("/orders/{order_id}/act", response_class=_HTMLResponse)
+def order_print_act(order_id: int, request: _Request, stamp: int = 0, db: _Session = _Depends(_get_db)):
+    try:
+        orders = _load_orders_for_print(db, [order_id])
+        if not orders:
+            return _HTMLResponse("<h3>Заказ-наряд не найден</h3>", status_code=404)
+        order = orders[0]
+        has_stamp = bool(_get_existing_stamp_path())
+        return templates.TemplateResponse(
+            request=request,
+            name="print_act.html",
+            context={
+                "order": order,
+                "today_str": _date_cls.today().strftime("%d.%m.%Y"),
+                "stamp_url": _get_stamp_url() if has_stamp else "",
+                "show_stamp": bool(stamp) and has_stamp,
+            },
+        )
+    except Exception as e:
+        err_txt = _tb.format_exc()
+        return _HTMLResponse(
+            f"<h3>Ошибка формирования акта: {e}</h3><pre style='background:#111;color:#f87171;padding:12px;overflow:auto;'>{err_txt}</pre>",
+            status_code=500,
+        )
+
+
+@app.get("/orders/batch-print", response_class=_HTMLResponse)
+def orders_batch_print(ids: str, request: _Request, doc_type: str = "act", stamp: int = 0, db: _Session = _Depends(_get_db)):
+    try:
+        order_ids = [int(p.strip()) for p in (ids or "").split(",") if p.strip().isdigit()]
+        if not order_ids:
+            return _HTMLResponse("<h3>Не выбраны заказ-наряды для групповой печати</h3>", status_code=400)
+
+        orders = _load_orders_for_print(db, order_ids)
+        titles = {
+            "act": "Акты выполненных работ",
+            "order": "Заказ-наряды",
+            "upd": "Универсальные передаточные документы (УПД)",
+        }
+        has_stamp = bool(_get_existing_stamp_path())
+        return templates.TemplateResponse(
+            request=request,
+            name="print_batch.html",
+            context={
+                "orders": orders,
+                "doc_type": doc_type if doc_type in titles else "act",
+                "doc_title": titles.get(doc_type, "Акты выполненных работ"),
+                "today_str": _date_cls.today().strftime("%d.%m.%Y"),
+                "stamp_url": _get_stamp_url() if has_stamp else "",
+                "show_stamp": bool(stamp) and has_stamp,
+            },
+        )
+    except Exception as e:
+        err_txt = _tb.format_exc()
+        return _HTMLResponse(
+            f"<h3>Ошибка групповой печати: {e}</h3><pre style='background:#111;color:#f87171;padding:12px;overflow:auto;'>{err_txt}</pre>",
+            status_code=500,
+        )
+
+
+
+# ==================== РЕДАКТИРОВАНИЕ ДАТЫ ОПЕРАЦИИ В ДДС ====================
+@app.post("/api/finance/transaction/{tx_id}/date")
+async def api_update_transaction_date(tx_id: int, body: dict, db: _Session = _Depends(_get_db)):
+    from datetime import datetime as _dt_cls
+    raw_date = (body.get("tx_date") or "").strip()
+    if not raw_date:
+        return {"ok": False, "error": "Укажите новую дату."}
+    try:
+        new_dt = _dt_cls.strptime(raw_date[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return {"ok": False, "error": "Неверный формат даты."}
+
+    tx = db.query(_models.Transaction).filter(_models.Transaction.id == tx_id).first()
+    if not tx:
+        return {"ok": False, "error": "Операция в ДДС не найдена."}
+
+    tx.tx_date = new_dt
+
+    # Если операция привязана к заказ-наряду — синхронизируем дату оплаты заказа (для отчётов и расчёта ЗП мастеров)
+    order_id = getattr(tx, "order_id", None)
+    if not order_id and getattr(tx, "description", None):
+        m = re.search(r"ЗН-(\d+)", tx.description)
+        if m:
+            order_id = int(m.group(1))
+    if order_id and hasattr(_models.Order, "paid_date"):
+        ord_obj = db.query(_models.Order).filter(_models.Order.id == order_id).first()
+        if ord_obj and ord_obj.status == "Оплачено":
+            ord_obj.paid_date = new_dt
+
+    db.commit()
+    return {
+        "ok": True,
+        "tx_date": new_dt.isoformat(),
+        "display_date": new_dt.strftime("%d.%m.%Y"),
+        "message": f"Дата операции изменена на {new_dt.strftime('%d.%m.%Y')}.",
+    }
+
+
+# ==================== ЗАГРУЗКА ПОДПИСИ ИСПОЛНИТЕЛЯ ====================
+_SIGN_FILE_PNG = _STAMP_DIR / "company_signature.png"
+_SIGN_FILE_JPG = _STAMP_DIR / "company_signature.jpg"
+
+
+def _get_existing_signature_path():
+    if _SIGN_FILE_PNG.exists():
+        return _SIGN_FILE_PNG
+    if _SIGN_FILE_JPG.exists():
+        return _SIGN_FILE_JPG
+    return None
+
+
+def _get_signature_url() -> str:
+    p = _get_existing_signature_path()
+    if not p:
+        return ""
+    return f"/api/signature/image?v={int(p.stat().st_mtime)}"
+
+
+@app.get("/api/signature/image")
+def api_signature_image():
+    p = _get_existing_signature_path()
+    if not p:
+        return _JSONResponse({"ok": False, "error": "Подпись не загружена"}, status_code=404)
+    media = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
+    return _FileResponse(str(p), media_type=media)
+
+
+@app.get("/api/signature/status")
+def api_signature_status():
+    p = _get_existing_signature_path()
+    return {
+        "ok": True,
+        "has_signature": bool(p),
+        "signature_url": _get_signature_url() if p else "",
+    }
+
+
+@app.post("/api/signature/upload")
+async def api_signature_upload(file: _UploadFile = _File(...)):
+    if not file or not file.filename:
+        return {"ok": False, "error": "Выберите файл картинки подписи (PNG или JPG)."}
+    raw = await file.read()
+    if not raw or len(raw) > 8 * 1024 * 1024:
+        return {"ok": False, "error": "Файл пустой или больше 8 МБ."}
+
+    _STAMP_DIR.mkdir(parents=True, exist_ok=True)
+    for old in (_SIGN_FILE_PNG, _SIGN_FILE_JPG):
+        if old.exists():
+            old.unlink()
+
+    ext = Path(file.filename).suffix.lower()
+    if ext in (".jpg", ".jpeg"):
+        _SIGN_FILE_JPG.write_bytes(raw)
+    else:
+        _SIGN_FILE_PNG.write_bytes(raw)
+
+    return {
+        "ok": True,
+        "has_signature": True,
+        "signature_url": _get_signature_url(),
+        "message": "Картинка подписи сохранена.",
+    }
+
+
+@app.post("/api/signature/delete")
+def api_signature_delete():
+    for old in (_SIGN_FILE_PNG, _SIGN_FILE_JPG):
+        if old.exists():
+            old.unlink()
+    return {"ok": True, "has_signature": False, "message": "Картинка подписи удалена."}
+
+
+# ==================== ЗАРПЛАТА ЗА ТЕКУЩИЙ МЕСЯЦ И ДОЛГ ПЕРЕД СОТРУДНИКАМИ ====================
+@app.get("/api/masters/salary-summary")
+def api_masters_salary_summary(db: _Session = _Depends(_get_db)):
+    from datetime import date as _d_cls
+    today = _d_cls.today()
+    month_start = today.replace(day=1)
+
+    masters = db.query(_models.Master).all() if hasattr(_models, "Master") else []
+    orders = db.query(_models.Order).all() if hasattr(_models, "Order") else []
+    txs = db.query(_models.Transaction).all() if hasattr(_models, "Transaction") else []
+
+    rows = []
+    total_debt_all = 0.0
+    total_month_earned_all = 0.0
+
+    for m in masters:
+        m_name = getattr(m, "name", "") or getattr(m, "full_name", "") or f"Мастер #{m.id}"
+        m_rate = float(getattr(m, "percent", 0) or getattr(m, "salary_percent", 0) or 0)
+
+        month_earned = 0.0
+        total_earned = 0.0
+
+        for o in orders:
+            if getattr(o, "master_id", None) != m.id:
+                continue
+            if getattr(o, "status", "") not in ("Оплачено", "Выполнен", "Закрыт"):
+                continue
+
+            sal = float(getattr(o, "master_salary", 0) or 0)
+            if sal <= 0 and m_rate > 0:
+                work_sum = float(getattr(o, "work_total", 0) or getattr(o, "client_total", 0) or 0)
+                sal = round(work_sum * m_rate / 100.0, 2)
+
+            o_dt = getattr(o, "paid_date", None) or getattr(o, "completed_date", None) or getattr(o, "created_date", None)
+            if hasattr(o_dt, "date"):
+                o_dt = o_dt.date()
+
+            total_earned += sal
+            if o_dt and o_dt >= month_start:
+                month_earned += sal
+
+        month_paid = 0.0
+        total_paid = 0.0
+        name_low = m_name.lower().strip()
+        for t in txs:
+            ttype = (getattr(t, "tx_type", "") or getattr(t, "type", "") or "").lower()
+            if "расход" not in ttype and "expense" not in ttype and "out" not in ttype:
+                continue
+            cat = (getattr(t, "category", "") or "").lower()
+            desc = (getattr(t, "description", "") or "").lower()
+            is_salary_tx = ("зп" in cat or "зарплат" in cat or "зп" in desc or "зарплат" in desc)
+            if not is_salary_tx:
+                continue
+            if name_low and name_low not in desc and getattr(t, "master_id", None) != m.id:
+                continue
+
+            amt = abs(float(getattr(t, "amount", 0) or 0))
+            t_dt = getattr(t, "tx_date", None) or getattr(t, "date", None)
+            if hasattr(t_dt, "date"):
+                t_dt = t_dt.date()
+
+            total_paid += amt
+            if t_dt and t_dt >= month_start:
+                month_paid += amt
+
+        debt = round(max(0.0, total_earned - total_paid), 2)
+        past_debt = round(max(0.0, (total_earned - month_earned) - (total_paid - month_paid)), 2)
+        total_debt_all += debt
+        total_month_earned_all += month_earned
+
+        rows.append({
+            "id": m.id,
+            "name": m_name,
+            "month_earned": round(month_earned, 2),
+            "month_paid": round(month_paid, 2),
+            "past_debt": past_debt,
+            "total_debt": debt,
+        })
+
+    return {
+        "ok": True,
+        "month_label": today.strftime("%m.%Y"),
+        "total_debt": round(total_debt_all, 2),
+        "total_month_earned": round(total_month_earned_all, 2),
+        "masters": rows,
+    }

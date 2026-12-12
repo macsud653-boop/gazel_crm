@@ -240,11 +240,11 @@
       </div>
       <div>
         <label>Процент мастера (%)</label>
-        <input type="number" step="0.5" min="0" max="100" name="master_percent" id="master-percent-input" value="{{ masters[0].default_percent if masters else 40 }}" oninput="recalcOrderTotals()">
+        <input type="number" step="any" min="0" max="100" name="master_percent" id="master-percent-input" value="{{ masters[0].default_percent if masters else 40 }}" oninput="recalcOrderTotals()">
       </div>
       <div>
         <label>Скидка на работы (%)</label>
-        <input type="number" step="1" min="0" max="100" name="discount_percent" id="discount-percent-input" value="0" oninput="recalcOrderTotals()">
+        <input type="number" step="any" min="0" max="100" name="discount_percent" id="discount-percent-input" value="0" oninput="recalcOrderTotals()">
       </div>
       <div>
         <label>Статус</label>
@@ -301,7 +301,7 @@
 
       <div class="bulk-markup-bar">
         <span style="font-size:12px; color:var(--text-muted); font-weight:600;">Наценка на запчасти в заказе:</span>
-        <input type="number" step="0.5" id="bulk-markup-input" placeholder="%" style="width:82px; padding:5px 8px; font-size:12px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); applyBulkMarkup();}">
+        <input type="number" step="any" id="bulk-markup-input" placeholder="%" style="width:82px; padding:5px 8px; font-size:12px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); applyBulkMarkup();}">
         <button type="button" class="btn btn-primary btn-sm" onclick="applyBulkMarkup()">Применить ко всем</button>
         <span class="text-muted" style="font-size:11.5px;">(По умолчанию не применяется; любую позицию можно изменить вручную)</span>
       </div>
@@ -387,7 +387,7 @@
         <td class="nowrap-cell">
           <div>{{ o.master.name }}</div>
           <form method="post" action="/orders/{{ o.id }}/percent" style="display:flex; gap:4px; margin-top:4px; align-items:center;">
-            <input type="number" step="0.5" min="0" max="100" name="master_percent" value="{{ o.master_percent }}" style="width:58px; padding:3px 6px; font-size:12px;">
+            <input type="number" step="any" min="0" max="100" name="master_percent" value="{{ o.master_percent }}" style="width:58px; padding:3px 6px; font-size:12px;">
             <button type="submit" class="btn btn-secondary btn-sm" style="padding:3px 7px;">%</button>
           </form>
         </td>
@@ -446,6 +446,7 @@
             {% endif %}
             <a href="/orders/{{ o.id }}/print/order" target="_blank" class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="Печать Заказ-наряда">🖨 ЗН</a>
             <a href="/orders/{{ o.id }}/print/upd" target="_blank" class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="Печать УПД (Статус 2)">УПД</a>
+            <a href="/orders/{{ o.id }}/act" target="_blank" class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="Акт выполненных работ">Акт</a>
             <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="openMailOrderModal({{ o.id }})" title="Отправить клиенту на почту (PDF) / Яндекс Диск">✉</button>
           </div>
         </td>
@@ -585,8 +586,8 @@ function addWorkRow(data) {
   row.className = 'work-row';
   row.innerHTML = `
     <input type="text" name="work_name" placeholder="Например: Замена сайлентблоков">
-    <input type="number" step="0.01" min="0" name="work_price" class="work-price-input" placeholder="0" oninput="recalcOrderTotals()">
-    <input type="number" step="0.5" min="0.5" name="work_qty" class="work-qty-input" value="1" placeholder="1" oninput="recalcOrderTotals()">
+    <input type="number" step="any" min="0" name="work_price" class="work-price-input" placeholder="0" oninput="recalcOrderTotals()">
+    <input type="number" step="any" min="0.5" name="work_qty" class="work-qty-input" value="1" placeholder="1" oninput="recalcOrderTotals()">
     <div class="row-sum-box work-row-sum">0 ₽</div>
     <button type="button" class="btn btn-danger btn-sm" style="padding:6px 0;" onclick="this.parentElement.remove(); recalcOrderTotals();" title="Удалить работу">×</button>
   `;
@@ -613,10 +614,10 @@ function addPartRow(defaultSource, data) {
       <select name="part_id" class="wh-part-select" onchange="onSelectWarehousePart(this)">${buildPartOptionsHtml()}</select>
       <input type="text" name="part_name" class="part-name-input" placeholder="Название запчасти" style="display:none;">
     </div>
-    <input type="number" step="0.5" min="0.5" name="part_qty" class="part-qty-input" value="1" oninput="recalcOrderTotals()">
-    <input type="number" step="0.01" min="0" name="part_buy_price" class="part-buy-input" placeholder="0" oninput="onBuyPriceInput(this)">
-    <input type="number" step="0.5" class="part-markup-input" placeholder="%" title="Наценка на эту позицию (%)" oninput="onRowMarkupInput(this)">
-    <input type="number" step="0.01" min="0" name="part_sell_price" class="part-sell-input" placeholder="0" oninput="onSellPriceInput(this)">
+    <input type="number" step="any" min="0.5" name="part_qty" class="part-qty-input" value="1" oninput="recalcOrderTotals()">
+    <input type="number" step="any" min="0" name="part_buy_price" class="part-buy-input" placeholder="0" oninput="onBuyPriceInput(this)">
+    <input type="number" step="any" class="part-markup-input" placeholder="%" title="Наценка на эту позицию (%)" oninput="onRowMarkupInput(this)">
+    <input type="number" step="any" min="0" name="part_sell_price" class="part-sell-input" placeholder="0" oninput="onSellPriceInput(this)">
     <div class="row-sum-box part-row-sum">0 ₽</div>
     <button type="button" class="btn btn-danger btn-sm" style="padding:6px 0;" onclick="removePartRow(this)" title="Удалить строку">×</button>
   `;
@@ -649,7 +650,7 @@ function addPartRow(defaultSource, data) {
       buyInp.value = buy;
       sellInp.value = sell;
       if (buy > 0 && sell > 0) {
-        markupInp.value = Math.round(((sell - buy) / buy) * 1000) / 10;
+        markupInp.value = Math.round(Math.round(((sell - buy) / buy) * 1000) / 100) / 10;
       }
     }
   }
@@ -709,7 +710,7 @@ function onSelectWarehousePart(sel) {
     buyInp.value = buy;
     sellInp.value = sell;
     if (buy > 0 && sell > 0) {
-      markupInp.value = Math.round(((sell - buy) / buy) * 1000) / 10;
+      markupInp.value = Math.round(Math.round(((sell - buy) / buy) * 1000) / 100) / 10;
     } else {
       markupInp.value = '';
     }
@@ -755,7 +756,7 @@ function onSellPriceInput(sellInp) {
 
   if (buy > 0 && sellStr !== '' && !isNaN(parseFloat(sellStr))) {
     const sell = parseFloat(sellStr);
-    markupInp.value = Math.round(((sell - buy) / buy) * 1000) / 10;
+    markupInp.value = Math.round(Math.round(((sell - buy) / buy) * 1000) / 100) / 10;
   } else {
     markupInp.value = '';
   }
@@ -1018,6 +1019,19 @@ document.addEventListener('DOMContentLoaded', () => {
         <span>Прикрепить УПД (PDF)</span>
       </label>
       <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+        <input type="checkbox" id="mail-attach-act" style="width:auto;">
+        <span>Прикрепить Акт (PDF)</span>
+      </label>
+      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+        <input type="checkbox" id="mail-include-stamp" style="width:auto;">
+        <span>Поставить печать</span>
+      </label>
+      <div style="margin-top:10px; width:100%;">
+        <label style="display:block; font-size:12px; color:#94a3b8; margin-bottom:4px;">📎 Прикрепить свои файлы (фото, счета, PDF — можно несколько):</label>
+        <input type="file" id="mail-extra-files" multiple style="font-size:12px;">
+      </div>
+
+      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
         <input type="checkbox" id="mail-save-email" checked style="width:auto;">
         <span>Сохранить Email в карточку клиента</span>
       </label>
@@ -1110,7 +1124,10 @@ async function sendOrderMailNow() {
         subject: document.getElementById('mail-subject-input').value,
         body: document.getElementById('mail-body-input').value,
         attach_zn: document.getElementById('mail-attach-zn').checked,
+        attach_act: document.getElementById('mail-attach-act').checked,
         attach_upd: document.getElementById('mail-attach-upd').checked,
+        include_stamp: document.getElementById('mail-include-stamp').checked,
+        extra_files: await readExtraMailFiles(),
         save_client_email: document.getElementById('mail-save-email').checked,
       }),
     });
@@ -1157,6 +1174,472 @@ async function uploadOrderDocsToYdisk() {
   } finally {
     btn.disabled = false;
   }
+}
+</script>
+
+<!-- ЖИВОЙ ПОИСК ПО ЗАПЧАСТЯМ ВМЕСТО ДЛИННЫХ ВЫПАДАЮЩИХ СПИСКОВ -->
+<style id="part-search-css">
+.ps-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 190px;
+}
+.ps-input-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.ps-input {
+  width: 100%;
+  padding-right: 28px !important;
+}
+.ps-clear {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 5px;
+  display: none;
+}
+.ps-clear:hover {
+  color: #f8fafc;
+}
+.ps-dropdown {
+  position: fixed;
+  z-index: 10500;
+  background: #0d1422;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 12px;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.78);
+  max-height: 280px;
+  overflow-y: auto;
+  display: none;
+  padding: 4px;
+}
+.ps-item {
+  padding: 8px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12.5px;
+  line-height: 1.38;
+  color: #e2e8f0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  transition: background 0.12s ease;
+}
+.ps-item:last-child {
+  border-bottom: none;
+}
+.ps-item:hover,
+.ps-item.active {
+  background: rgba(245, 158, 11, 0.22);
+  color: #ffffff;
+}
+.ps-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+</style>
+
+<script id="part-search-js">
+(function() {
+  let activeDropdown = null;
+  let activeOwner = null;
+
+  function closeActiveDropdown() {
+    if (activeDropdown) {
+      activeDropdown.style.display = 'none';
+      activeDropdown = null;
+      activeOwner = null;
+    }
+  }
+
+  function isPartSelect(sel) {
+    if (!sel || sel.tagName !== 'SELECT' || sel.dataset.psBound === '1') return false;
+    const id = (sel.id || '').toLowerCase();
+    const name = (sel.name || '').toLowerCase();
+    const cls = (sel.className || '').toLowerCase();
+    if (id.includes('part') || name.includes('part') || cls.includes('part')) return true;
+    const firstOpt = sel.options && sel.options[0] ? (sel.options[0].textContent || '') : '';
+    return /выберите запчасть|со склада/i.test(firstOpt);
+  }
+
+  function buildOptionsList(sel) {
+    const items = [];
+    Array.from(sel.options).forEach(opt => {
+      if (!opt.value) return;
+      const label = (opt.textContent || '').trim();
+      items.push({
+        value: opt.value,
+        label: label,
+        search: label.toLowerCase(),
+      });
+    });
+    return items;
+  }
+
+  function enhancePartSelect(sel) {
+    if (!isPartSelect(sel)) return;
+    sel.dataset.psBound = '1';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'ps-wrap';
+
+    const row = document.createElement('div');
+    row.className = 'ps-input-row';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'ps-input';
+    input.autocomplete = 'off';
+    input.placeholder = '🔍 Поиск запчасти (название, артикул, ГЗ-...)';
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'ps-clear';
+    clearBtn.title = 'Очистить выбор';
+    clearBtn.textContent = '×';
+
+    const dropdown = document.createElement('div');
+    dropdown.className = 'ps-dropdown';
+    document.body.appendChild(dropdown);
+
+    row.appendChild(input);
+    row.appendChild(clearBtn);
+    wrap.appendChild(row);
+
+    sel.parentNode.insertBefore(wrap, sel);
+    sel.style.display = 'none';
+    wrap.appendChild(sel);
+
+    function syncFromSelect() {
+      const chosen = sel.options[sel.selectedIndex];
+      if (chosen && chosen.value) {
+        input.value = chosen.textContent.trim();
+        clearBtn.style.display = 'block';
+      } else {
+        input.value = '';
+        clearBtn.style.display = 'none';
+      }
+    }
+    syncFromSelect();
+
+    let highlightedIdx = -1;
+    let currentMatches = [];
+
+    function positionDropdown() {
+      const rect = input.getBoundingClientRect();
+      dropdown.style.left = rect.left + 'px';
+      dropdown.style.top = (rect.bottom + 4) + 'px';
+      dropdown.style.width = Math.max(rect.width, 320) + 'px';
+    }
+
+    function renderDropdown(query) {
+      const all = buildOptionsList(sel);
+      const tokens = (query || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+      currentMatches = tokens.length
+        ? all.filter(it => tokens.every(t => it.search.includes(t)))
+        : all;
+
+      dropdown.innerHTML = '';
+      highlightedIdx = -1;
+
+      if (!currentMatches.length) {
+        dropdown.innerHTML = '<div class="ps-empty">Ничего не найдено</div>';
+      } else {
+        currentMatches.slice(0, 60).forEach((it, idx) => {
+          const div = document.createElement('div');
+          div.className = 'ps-item' + (it.value === sel.value ? ' active' : '');
+          div.textContent = it.label;
+          div.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            selectItem(it);
+          });
+          dropdown.appendChild(div);
+        });
+      }
+
+      positionDropdown();
+      dropdown.style.display = 'block';
+      activeDropdown = dropdown;
+      activeOwner = wrap;
+    }
+
+    function selectItem(it) {
+      sel.value = it.value;
+      input.value = it.label;
+      clearBtn.style.display = 'block';
+      closeActiveDropdown();
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    clearBtn.addEventListener('click', () => {
+      sel.value = '';
+      input.value = '';
+      clearBtn.style.display = 'none';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      input.focus();
+      renderDropdown('');
+    });
+
+    input.addEventListener('focus', () => {
+      const chosen = sel.options[sel.selectedIndex];
+      const q = (chosen && chosen.value && input.value.trim() === chosen.textContent.trim()) ? '' : input.value;
+      if (q === '') input.select();
+      renderDropdown(q);
+    });
+
+    input.addEventListener('input', () => {
+      clearBtn.style.display = input.value ? 'block' : 'none';
+      renderDropdown(input.value);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      const rows = dropdown.querySelectorAll('.ps-item');
+      if (!rows.length || dropdown.style.display === 'none') return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        highlightedIdx = Math.min(highlightedIdx + 1, rows.length - 1);
+        rows.forEach((r, i) => r.classList.toggle('active', i === highlightedIdx));
+        rows[highlightedIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        highlightedIdx = Math.max(highlightedIdx - 1, 0);
+        rows.forEach((r, i) => r.classList.toggle('active', i === highlightedIdx));
+        rows[highlightedIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && highlightedIdx >= 0 && currentMatches[highlightedIdx]) {
+        e.preventDefault();
+        selectItem(currentMatches[highlightedIdx]);
+      } else if (e.key === 'Escape') {
+        closeActiveDropdown();
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (activeOwner === wrap) closeActiveDropdown();
+        syncFromSelect();
+      }, 150);
+    });
+
+    // Отслеживаем программное изменение select (например, при открытии редактирования ЗН)
+    const obs = new MutationObserver(syncFromSelect);
+    obs.observe(sel, { childList: true, attributes: true, attributeFilter: ['value'] });
+    const origDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    if (origDesc && origDesc.set) {
+      Object.defineProperty(sel, 'value', {
+        get() { return origDesc.get.call(this); },
+        set(v) {
+          origDesc.set.call(this, v);
+          syncFromSelect();
+        },
+      });
+    }
+  }
+
+  function scanAllPartSelects(root) {
+    (root || document).querySelectorAll('select').forEach(enhancePartSelect);
+  }
+
+  document.addEventListener('click', (e) => {
+    if (activeOwner && !activeOwner.contains(e.target) && activeDropdown && !activeDropdown.contains(e.target)) {
+      closeActiveDropdown();
+    }
+  });
+  window.addEventListener('scroll', closeActiveDropdown, true);
+  window.addEventListener('resize', closeActiveDropdown);
+
+  function boot() {
+    scanAllPartSelects(document);
+    const bodyObs = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        m.addedNodes.forEach(node => {
+          if (node.nodeType === 1) {
+            if (node.tagName === 'SELECT') enhancePartSelect(node);
+            else scanAllPartSelects(node);
+          }
+        });
+      }
+    });
+    bodyObs.observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+
+
+<!-- ОКНО ЗАГРУЗКИ ПЕЧАТИ ОРГАНИЗАЦИИ -->
+<div id="stamp-upload-modal" style="display:none; position:fixed; inset:0; z-index:9992; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:100%; max-width:480px; margin:0; border-color:rgba(245,158,11,0.45) !important;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 style="margin:0;">Stamp / Печать организации</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeStampModal()">×</button>
+    </div>
+    <p class="text-muted" style="font-size:12.5px; margin-bottom:12px;">
+      Загрузите картинку печати (лучше PNG с прозрачным фоном). Подстановка печати необязательна — её можно включать или выключать при печати и отправке писем.
+    </p>
+    <div style="margin-bottom:12px;">
+      <input type="file" id="stamp-file-input" accept=".png,.jpg,.jpeg">
+    </div>
+    <div id="stamp-current-preview" style="margin-bottom:14px; text-align:center; padding:10px; border-radius:10px; background:rgba(255,255,255,0.03);">
+      <span class="text-muted">Проверка...</span>
+    </div>
+    <div id="stamp-modal-status" class="text-muted" style="margin-bottom:12px;"></div>
+    <div style="display:flex; justify-content:space-between; gap:8px;">
+      <button type="button" class="btn btn-danger btn-sm" onclick="deleteCompanyStamp()">Удалить печать</button>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-secondary" onclick="closeStampModal()">Закрыть</button>
+        <button type="button" class="btn btn-amber" onclick="uploadCompanyStamp()">Сохранить печать</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ПЛАВАЮЩАЯ ПАНЕЛЬ ГРУППОВОЙ ПЕЧАТИ ПРИ ВЫБОРЕ ЗАКАЗОВ -->
+<div id="batch-print-bar" style="display:none; position:fixed; left:84px; bottom:22px; z-index:9400; background:rgba(13,20,34,0.96); border:1px solid rgba(245,158,11,0.5); border-radius:14px; padding:10px 14px; box-shadow:0 12px 32px rgba(0,0,0,0.65); align-items:center; gap:10px; flex-wrap:wrap;">
+  <strong id="batch-selected-count" style="color:#fbbf24; font-size:13px;">Выбрано: 0</strong>
+  <select id="batch-doc-type" style="width:auto; padding:5px 10px; font-size:12px;">
+    <option value="act">Акты выполненных работ</option>
+    <option value="order">Заказ-наряды</option>
+    <option value="upd">УПД</option>
+  </select>
+  <label style="display:inline-flex; align-items:center; gap:5px; margin:0; font-size:12px; cursor:pointer;">
+    <input type="checkbox" id="batch-stamp-opt" style="width:auto;">
+    <span>С печатью</span>
+  </label>
+  <button type="button" class="btn btn-amber btn-sm" onclick="openBatchPrintWindow()">🖨 Печать выбранных</button>
+  <button type="button" class="btn btn-secondary btn-sm" onclick="clearBatchSelection()">Снять</button>
+</div>
+
+<script id="acts-stamp-batch-js">
+function openStampModal() {
+  document.getElementById('stamp-upload-modal').style.display = 'flex';
+  refreshStampPreview();
+}
+function closeStampModal() {
+  document.getElementById('stamp-upload-modal').style.display = 'none';
+}
+async function refreshStampPreview() {
+  const box = document.getElementById('stamp-current-preview');
+  const res = await fetch('/api/stamp/status');
+  const data = await res.json();
+  if (data.has_stamp && data.stamp_url) {
+    box.innerHTML = `<img src="${data.stamp_url}" alt="Печать" style="max-height:110px; object-fit:contain;">`;
+  } else {
+    box.innerHTML = '<span class="text-muted">Печать ещё не загружена</span>';
+  }
+}
+async function uploadCompanyStamp() {
+  const inp = document.getElementById('stamp-file-input');
+  const st = document.getElementById('stamp-modal-status');
+  if (!inp.files || !inp.files[0]) {
+    st.textContent = 'Выберите файл PNG или JPG';
+    return;
+  }
+  const fd = new FormData();
+  fd.append('file', inp.files[0]);
+  st.textContent = 'Загружаю...';
+  const res = await fetch('/api/stamp/upload', { method: 'POST', body: fd });
+  const data = await res.json();
+  st.textContent = data.ok ? '✓ ' + data.message : ('Ошибка: ' + data.error);
+  if (data.ok) refreshStampPreview();
+}
+async function deleteCompanyStamp() {
+  const res = await fetch('/api/stamp/delete', { method: 'POST' });
+  const data = await res.json();
+  if (data.ok) refreshStampPreview();
+}
+
+function getSelectedOrderIds() {
+  return Array.from(document.querySelectorAll('.order-batch-chk:checked')).map(cb => cb.value);
+}
+function updateBatchBar() {
+  const ids = getSelectedOrderIds();
+  const bar = document.getElementById('batch-print-bar');
+  if (!bar) return;
+  document.getElementById('batch-selected-count').textContent = `Выбрано: ${ids.length}`;
+  bar.style.display = ids.length > 0 ? 'flex' : 'none';
+}
+function clearBatchSelection() {
+  document.querySelectorAll('.order-batch-chk, #batch-select-all').forEach(cb => { cb.checked = false; });
+  updateBatchBar();
+}
+function openBatchPrintWindow() {
+  const ids = getSelectedOrderIds();
+  if (!ids.length) return;
+  const docType = document.getElementById('batch-doc-type').value;
+  const stamp = document.getElementById('batch-stamp-opt').checked ? '1' : '0';
+  window.open(`/orders/batch-print?ids=${ids.join(',')}&doc_type=${encodeURIComponent(docType)}&stamp=${stamp}`, '_blank');
+}
+
+(function initOrderCheckboxes() {
+  function attachChecks() {
+    const tables = document.querySelectorAll('table');
+    tables.forEach(tbl => {
+      const theadRow = tbl.querySelector('thead tr');
+      const bodyRows = tbl.querySelectorAll('tbody tr');
+      if (!theadRow || !bodyRows.length) return;
+      if (theadRow.querySelector('.batch-th')) return;
+
+      const th = document.createElement('th');
+      th.className = 'batch-th';
+      th.style.width = '34px';
+      th.innerHTML = '<input type="checkbox" id="batch-select-all" title="Выбрать все" style="width:auto;">';
+      theadRow.appendChild(th);
+
+      theadRow.querySelector('#batch-select-all').addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        tbl.querySelectorAll('tbody .order-batch-chk').forEach(cb => { cb.checked = checked; });
+        updateBatchBar();
+      });
+
+      bodyRows.forEach(tr => {
+        const editBtn = tr.querySelector('[onclick*="openEditOrder"], [href*="/orders/"]');
+        const match = editBtn ? (editBtn.getAttribute('onclick') || editBtn.getAttribute('href') || '').match(/(\d+)/) : null;
+        const td = document.createElement('td');
+        if (match) {
+          td.innerHTML = `<input type="checkbox" class="order-batch-chk" value="${match[1]}" onchange="updateBatchBar()" style="width:auto;">`;
+        }
+        tr.appendChild(td);
+      });
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', attachChecks);
+  } else {
+    attachChecks();
+  }
+})();
+</script>
+
+
+<script>
+async function readExtraMailFiles() {
+  const inp = document.getElementById('mail-extra-files');
+  if (!inp || !inp.files || !inp.files.length) return [];
+  const list = [];
+  for (const f of inp.files) {
+    const b64 = await new Promise((resolve) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result || '');
+      r.onerror = () => resolve('');
+      r.readAsDataURL(f);
+    });
+    if (b64) list.push({ filename: f.name, content_b64: b64 });
+  }
+  return list;
 }
 </script>
 {% endblock %}

@@ -52,7 +52,7 @@
       </div>
       <div>
         <label>Сумма (₽)</label>
-        <input type="number" step="0.01" name="amount" required placeholder="0.00">
+        <input type="number" step="any" name="amount" required placeholder="0.00">
       </div>
       <div>
         <label>Категория</label>
@@ -100,7 +100,7 @@
       </div>
       <div>
         <label>Сумма (₽)</label>
-        <input type="number" step="0.01" name="amount" required placeholder="0.00">
+        <input type="number" step="any" name="amount" required placeholder="0.00">
       </div>
       <div>
         <label>Комментарий</label>
@@ -139,7 +139,7 @@
       </div>
       <div>
         <label>Сумма (₽)</label>
-        <input type="number" step="0.01" name="amount" id="edit-amount" required>
+        <input type="number" step="any" name="amount" id="edit-amount" required>
       </div>
       <div>
         <label>Категория</label>
@@ -229,7 +229,7 @@
     </thead>
     <tbody>
       {% for tx in transactions %}
-      <tr>
+      <tr data-tx-id="{{ tx.id }}">
         <td>{{ tx.tx_date.strftime('%d.%m.%Y') }}</td>
         <td>{{ tx.account }}</td>
         <td class="{% if tx.tx_type == 'Приход' %}text-green{% else %}text-red{% endif %}" style="white-space:nowrap;">
@@ -294,4 +294,83 @@ function openEditTx(btn) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 </script>
+
+
+<!-- РЕДАКТИРОВАНИЕ ДАТЫ ОПЕРАЦИИ В ТАБЛИЦЕ ДДС -->
+<style id="dds-date-edit-css">
+.dds-date-chip {
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  padding: 3px 8px; border-radius: 7px; border: 1px dashed rgba(255,255,255,0.22);
+  transition: border-color 0.15s ease, background 0.15s ease; white-space: nowrap;
+}
+.dds-date-chip:hover { border-color: rgba(245,158,11,0.75); background: rgba(245,158,11,0.14); }
+</style>
+<script id="dds-date-edit-js">
+(function() {
+  function extractRuDate(t) {
+    const m = (t || '').match(/(\d{2})\.(\d{2})\.(\d{4})/);
+    return m ? { ru: m[0], iso: `${m[3]}-${m[2]}-${m[1]}` } : null;
+  }
+  function resolveTxId(tr) {
+    const d = tr.getAttribute('data-tx-id') || tr.getAttribute('data-id');
+    if (d && /^\d+$/.test(d.trim())) return d.trim();
+    for (const el of tr.querySelectorAll('[action],[onclick],[href],[data-id],[data-tx-id]')) {
+      for (const s of [el.getAttribute('data-tx-id'), el.getAttribute('data-id'), el.getAttribute('action'), el.getAttribute('onclick'), el.getAttribute('href')]) {
+        if (!s) continue;
+        const m = s.match(/(?:transaction|finance|delete|tx)[^\d]*(\d+)/i) || s.match(/\/(\d+)(?:\/|$)/);
+        if (m) return m[1];
+      }
+    }
+    return '';
+  }
+  function bindDates() {
+    document.querySelectorAll('table tbody tr').forEach(tr => {
+      if (tr.dataset.ddsDateBound === '1') return;
+      const txId = resolveTxId(tr);
+      if (!txId) return;
+      let dateTd = null, parsed = null;
+      for (const td of tr.querySelectorAll('td')) {
+        const p = extractRuDate(td.textContent);
+        if (p) { dateTd = td; parsed = p; break; }
+      }
+      if (!dateTd || !parsed) return;
+      tr.dataset.ddsDateBound = '1';
+      let curIso = parsed.iso, curRu = parsed.ru;
+      function render() {
+        dateTd.innerHTML = `<span class="dds-date-chip" title="Изменить дату"><span>${curRu}</span><span style="font-size:11px;opacity:0.75;">✎</span></span>`;
+        dateTd.querySelector('.dds-date-chip').addEventListener('click', open);
+      }
+      function open() {
+        dateTd.innerHTML = `<input type="date" value="${curIso}" style="width:auto;padding:3px 6px;font-size:12px;">`;
+        const inp = dateTd.querySelector('input');
+        inp.focus();
+        let done = false;
+        async function save() {
+          if (done) return;
+          done = true;
+          if (!inp.value || inp.value === curIso) { render(); return; }
+          try {
+            const r = await fetch(`/api/finance/transaction/${txId}/date`, {
+              method: 'POST', headers: {'Content-Type':'application/json'},
+              body: JSON.stringify({ tx_date: inp.value })
+            });
+            const data = await r.json();
+            if (data.ok) {
+              curIso = data.tx_date; curRu = data.display_date;
+              if (typeof showToast === 'function') showToast(data.message, false);
+            } else if (typeof showToast === 'function') showToast(data.error || 'Ошибка', true);
+          } catch (e) {}
+          render();
+        }
+        inp.addEventListener('change', save);
+        inp.addEventListener('blur', save);
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { done = true; render(); } });
+      }
+      render();
+    });
+  }
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', bindDates) : bindDates();
+})();
+</script>
+
 {% endblock %}
