@@ -7,6 +7,12 @@
   </button>
 </div>
 
+{% if error %}
+<div class="card" style="padding:10px 14px; margin-bottom:14px; border-color:rgba(248,113,113,0.45); color:#fca5a5;">
+  {{ error }}
+</div>
+{% endif %}
+
 <div id="add-client-card" class="card" style="display:none;">
   <h3 style="margin-bottom:14px;">Добавить клиента</h3>
   <form method="post" action="/clients/add">
@@ -136,6 +142,19 @@
       </div>
     </div>
     <div style="display:flex; gap:6px;">
+      <button type="button" class="btn btn-secondary btn-sm"
+        data-id="{{ c.id }}"
+        data-client-type="{{ c.client_type|e }}"
+        data-name="{{ c.name|e }}"
+        data-inn="{{ c.inn|e }}"
+        data-kpp="{{ c.kpp|e }}"
+        data-ogrn="{{ c.ogrn|e }}"
+        data-phone="{{ c.phone|e }}"
+        data-email="{{ c.email|e }}"
+        data-address="{{ c.address|e }}"
+        data-bank-details="{{ c.bank_details|e }}"
+        data-notes="{{ c.notes|e }}"
+        onclick="openEditClient(this)">Редактировать</button>
       <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('add-car-{{ c.id }}').style.display='block'">+ Добавить авто</button>
       <form method="post" action="/clients/{{ c.id }}/delete" onsubmit="return confirm('Удалить клиента из справочника?');" style="margin:0;">
         <button type="submit" class="btn btn-danger btn-sm">×</button>
@@ -177,7 +196,73 @@
 </div>
 {% endfor %}
 
+<div id="edit-client-modal" style="display:none; position:fixed; inset:0; z-index:9990; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:min(760px, 96vw); max-height:90vh; overflow:auto; margin:0; border:1px solid rgba(148,163,184,0.22);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Редактировать клиента</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeEditClient()">×</button>
+    </div>
+    <form id="edit-client-form" method="post">
+      <div class="form-grid">
+        <div>
+          <label>Тип клиента</label>
+          <select name="client_type" id="edit-client-type">
+            {% for ct in client_types %}
+            <option value="{{ ct }}">{{ ct }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>ФИО / Наименование ООО или ИП *</label>
+          <input type="text" name="name" id="edit-client-name" required>
+        </div>
+        <div><label>ИНН</label><input type="text" name="inn" id="edit-client-inn"></div>
+        <div><label>КПП (для юрлиц)</label><input type="text" name="kpp" id="edit-client-kpp"></div>
+        <div><label>ОГРН / ОГРНИП</label><input type="text" name="ogrn" id="edit-client-ogrn"></div>
+        <div><label>Телефон</label><input type="text" name="phone" id="edit-client-phone"></div>
+        <div><label>Email</label><input type="email" name="email" id="edit-client-email"></div>
+        <div><label>Юридический / фактический адрес</label><input type="text" name="address" id="edit-client-address"></div>
+        <div><label>Банковские реквизиты</label><input type="text" name="bank_details" id="edit-client-bank"></div>
+        <div><label>Заметки / Руководитель</label><input type="text" name="notes" id="edit-client-notes"></div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+        <button type="button" class="btn btn-secondary" onclick="closeEditClient()">Отмена</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
+function openEditClient(button) {
+  const form = document.getElementById('edit-client-form');
+  form.action = '/clients/' + button.dataset.id + '/edit';
+  document.getElementById('edit-client-type').value = button.dataset.clientType || 'Физлицо';
+  document.getElementById('edit-client-name').value = button.dataset.name || '';
+  document.getElementById('edit-client-inn').value = button.dataset.inn || '';
+  document.getElementById('edit-client-kpp').value = button.dataset.kpp || '';
+  document.getElementById('edit-client-ogrn').value = button.dataset.ogrn || '';
+  document.getElementById('edit-client-phone').value = button.dataset.phone || '';
+  document.getElementById('edit-client-email').value = button.dataset.email || '';
+  document.getElementById('edit-client-address').value = button.dataset.address || '';
+  document.getElementById('edit-client-bank').value = button.dataset.bankDetails || '';
+  document.getElementById('edit-client-notes').value = button.dataset.notes || '';
+  document.getElementById('edit-client-modal').style.display = 'flex';
+  document.getElementById('edit-client-name').focus();
+}
+
+function closeEditClient() {
+  document.getElementById('edit-client-modal').style.display = 'none';
+}
+
+document.getElementById('edit-client-modal').addEventListener('click', function(event) {
+  if (event.target === this) closeEditClient();
+});
+
+document.addEventListener('keydown', function(event) {
+  if (event.key === 'Escape') closeEditClient();
+});
+
 async function fillClientByInn() {
   const searchVal = (document.getElementById('client-inn-search').value || document.getElementById('c-inn').value || '').trim();
   const statusEl = document.getElementById('client-inn-status');

@@ -503,6 +503,7 @@
   ('app.integrations', 'C:\\gazel_crm\\app\\integrations.py', 'PYMODULE'),
   ('app.main', 'C:\\gazel_crm\\app\\main.py', 'PYMODULE'),
   ('app.models', 'C:\\gazel_crm\\app\\models.py', 'PYMODULE'),
+  ('app.print_service', 'C:\\gazel_crm\\app\\print_service.py', 'PYMODULE'),
   ('app.sync_ydisk', 'C:\\gazel_crm\\app\\sync_ydisk.py', 'PYMODULE'),
   ('app.updater', 'C:\\gazel_crm\\app\\updater.py', 'PYMODULE'),
   ('app.warehouse_import',

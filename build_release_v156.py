@@ -5,7 +5,8 @@ import shutil
 import subprocess
 import sys
 
-NEW_VERSION = "1.5.6"
+# Версию можно передать аргументом: python build_release_v156.py 1.5.7
+NEW_VERSION = (sys.argv[1].lstrip("vV") if len(sys.argv) > 1 else "1.5.6")
 
 ROOT = Path(".")
 APP_DIR = ROOT / "app"

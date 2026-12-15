@@ -427,6 +427,12 @@
         <td class="nowrap-cell">
           <strong>{{ o.client_total|rub }}</strong>
           {% if o.discount_percent > 0 %}<div class="text-muted">скидка {{ o.discount_percent|int }}%</div>{% endif %}
+          {% if o.advance_total and o.advance_total > 0 %}
+          <div style="font-size:11px; margin-top:2px; color:#fbbf24;">Аванса {{ o.advance_total|rub }}</div>
+          {% if o.status != 'Оплачено' %}
+          <div style="font-size:11px; color:#94a3b8;">осталось {{ (o.client_total - o.advance_total)|rub }}</div>
+          {% endif %}
+          {% endif %}
         </td>
         <td class="nowrap-cell">{{ o.master_salary|rub }}</td>
         <td class="nowrap-cell">{{ o.payment_account }}</td>
@@ -448,6 +454,10 @@
             <a href="/orders/{{ o.id }}/print/upd" target="_blank" class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="Печать УПД (Статус 2)">УПД</a>
             <a href="/orders/{{ o.id }}/act" target="_blank" class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="Акт выполненных работ">Акт</a>
             <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="openMailOrderModal({{ o.id }})" title="Отправить клиенту на почту (PDF) / Яндекс Диск">✉</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="servicePrintOrder({{ o.id }})" title="Отправить заказ-наряд на принтер в сервисе">🖨 Сервис</button>
+            {% if request.state.user and request.state.user.role == 'admin' and o.status not in ('Оплачено', 'Отменен') %}
+            <button type="button" class="btn btn-amber btn-sm" style="padding:4px 8px;" onclick="openAdvanceModal({{ o.id }})" title="Внести аванс клиента по заказ-наряду">₽</button>
+            {% endif %}
           </div>
         </td>
       </tr>
@@ -1177,6 +1187,163 @@ async function uploadOrderDocsToYdisk() {
 }
 </script>
 
+<!-- Модальное окно авансов по заказ-наряду -->
+<div id="advance-modal" style="display:none; position:fixed; inset:0; z-index:9990; background:rgba(3,7,14,0.78); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:100%; max-width:560px; margin:0; max-height:92vh; overflow-y:auto; border-color:rgba(245,158,11,0.42) !important;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 id="adv-modal-title" style="margin:0;">₽ Авансы по заказ-наряду</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeAdvanceModal()">×</button>
+    </div>
+
+    <div id="adv-info" class="text-muted" style="margin-bottom:10px; font-size:13px;"></div>
+
+    <div id="adv-list" style="margin-bottom:12px;"></div>
+
+    <div class="form-grid" style="margin-bottom:10px;">
+      <div>
+        <label>Сумма аванса (₽) *</label>
+        <input type="number" id="adv-amount-input" step="0.01" min="0.01" placeholder="5000">
+      </div>
+      <div>
+        <label>Счёт внесения</label>
+        <select id="adv-account-select"></select>
+      </div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <label>Комментарий</label>
+      <input type="text" id="adv-comment-input" placeholder="Например: аванс за ремонт">
+    </div>
+
+    <div id="adv-modal-status" class="text-muted" style="margin-bottom:12px;"></div>
+
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button type="button" class="btn btn-secondary" onclick="closeAdvanceModal()">Закрыть</button>
+      <button type="button" class="btn btn-primary" id="btn-add-advance" onclick="submitAdvance()">₽ Внести аванс</button>
+    </div>
+  </div>
+</div>
+
+<script id="advance-modal-js">
+let currentAdvOrderId = null;
+let advAccounts = ['Наличные', 'Расчетный счет'];
+
+function advFmtRub(v) {
+  return (v || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+}
+
+async function openAdvanceModal(orderId) {
+  currentAdvOrderId = orderId;
+  const modal = document.getElementById('advance-modal');
+  const st = document.getElementById('adv-modal-status');
+  st.textContent = 'Загрузка данных...';
+  st.style.color = '#94a3b8';
+  modal.style.display = 'flex';
+  try {
+    const res = await fetch('/orders/' + orderId + '/advances');
+    const data = await res.json();
+    if (!data.ok) {
+      st.textContent = data.error || 'Ошибка загрузки';
+      st.style.color = '#fca5a5';
+      return;
+    }
+    document.getElementById('adv-modal-title').textContent = '₽ Авансы — ЗН-' + data.order_id + ' (' + data.car_number + ')';
+    document.getElementById('adv-info').textContent =
+      'Клиент: ' + (data.client_name || '—') +
+      ' · Сумма ЗН: ' + advFmtRub(data.client_total) +
+      ' · Внесено: ' + advFmtRub(data.advance_total) +
+      ' · Осталось: ' + advFmtRub(data.remaining);
+    const accSel = document.getElementById('adv-account-select');
+    const accList = (data.accounts && data.accounts.length) ? data.accounts : advAccounts;
+    accSel.innerHTML = accList.map(function (a) { return '<option value="' + a + '">' + a + '</option>'; }).join('');
+    renderAdvList(data);
+    document.getElementById('adv-amount-input').value = '';
+    document.getElementById('adv-comment-input').value = '';
+    if (data.remaining > 0) {
+      st.textContent = '';
+    } else {
+      st.textContent = 'Сумма заказ-наряда полностью покрыта авансами.';
+      st.style.color = '#6ee7b7';
+    }
+  } catch (e) {
+    st.textContent = 'Ошибка соединения';
+    st.style.color = '#fca5a5';
+  }
+}
+
+function renderAdvList(data) {
+  const box = document.getElementById('adv-list');
+  if (!data.advances || !data.advances.length) {
+    box.innerHTML = '<div class="text-muted" style="font-size:12px;">Авансы пока не вносились.</div>';
+    return;
+  }
+  let out = '<div style="border:1px solid rgba(255,255,255,0.09); border-radius:10px; overflow:hidden;">';
+  for (const a of data.advances) {
+    out += '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid rgba(255,255,255,0.07); font-size:13px;">' +
+      '<div><strong>' + advFmtRub(a.amount) + '</strong> <span class="text-muted">· ' + a.pay_date + ' · ' + a.account + (a.comment ? ' · ' + a.comment : '') + '</span></div>' +
+      '<button type="button" class="btn btn-secondary btn-sm" style="padding:2px 8px;" onclick="deleteAdvance(' + a.id + ')" title="Удалить аванс (и его транзакцию в кассе)">✕</button>' +
+      '</div>';
+  }
+  out += '</div>';
+  box.innerHTML = out;
+}
+
+function closeAdvanceModal() {
+  document.getElementById('advance-modal').style.display = 'none';
+  currentAdvOrderId = null;
+}
+
+async function submitAdvance() {
+  if (!currentAdvOrderId) return;
+  const btn = document.getElementById('btn-add-advance');
+  const st = document.getElementById('adv-modal-status');
+  const raw = (document.getElementById('adv-amount-input').value || '').replace(',', '.');
+  const amt = parseFloat(raw);
+  if (!amt || amt <= 0) {
+    st.textContent = 'Введите сумму аванса.';
+    st.style.color = '#fca5a5';
+    return;
+  }
+  btn.disabled = true;
+  st.style.color = '#94a3b8';
+  st.textContent = 'Вношу аванс...';
+  try {
+    const fd = new FormData();
+    fd.append('amount', String(amt));
+    fd.append('account', document.getElementById('adv-account-select').value);
+    fd.append('comment', document.getElementById('adv-comment-input').value);
+    const res = await fetch('/orders/' + currentAdvOrderId + '/advance', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.ok) {
+      location.reload();
+    } else {
+      st.textContent = data.error || 'Не удалось внести аванс';
+      st.style.color = '#fca5a5';
+    }
+  } catch (e) {
+    st.textContent = 'Ошибка соединения';
+    st.style.color = '#fca5a5';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deleteAdvance(payId) {
+  if (!currentAdvOrderId) return;
+  if (!confirm('Удалить аванс? Транзакция в кассе тоже будет удалена.')) return;
+  try {
+    const res = await fetch('/orders/' + currentAdvOrderId + '/advance/' + payId + '/delete', { method: 'POST' });
+    const data = await res.json();
+    if (data.ok) {
+      location.reload();
+    } else {
+      alert(data.error || 'Не удалось удалить аванс');
+    }
+  } catch (e) {
+    alert('Ошибка соединения');
+  }
+}
+</script>
+
 <!-- ЖИВОЙ ПОИСК ПО ЗАПЧАСТЯМ ВМЕСТО ДЛИННЫХ ВЫПАДАЮЩИХ СПИСКОВ -->
 <style id="part-search-css">
 .ps-wrap {
@@ -1520,6 +1687,7 @@ async function uploadOrderDocsToYdisk() {
     <span>С печатью</span>
   </label>
   <button type="button" class="btn btn-amber btn-sm" onclick="openBatchPrintWindow()">🖨 Печать выбранных</button>
+  <button type="button" class="btn btn-secondary btn-sm" onclick="serviceBatchPrint()" title="Отправить выбранные документы на принтер в сервисе">🖨 В сервис</button>
   <button type="button" class="btn btn-secondary btn-sm" onclick="clearBatchSelection()">Снять</button>
 </div>
 
@@ -1582,6 +1750,46 @@ function openBatchPrintWindow() {
   const docType = document.getElementById('batch-doc-type').value;
   const stamp = document.getElementById('batch-stamp-opt').checked ? '1' : '0';
   window.open(`/orders/batch-print?ids=${ids.join(',')}&doc_type=${encodeURIComponent(docType)}&stamp=${stamp}`, '_blank');
+}
+
+async function servicePrintOrder(orderId) {
+  if (!confirm('Отправить заказ-наряд №' + orderId + ' на принтер в сервисе?')) return;
+  const fd = new FormData();
+  fd.append('doc_type', 'order');
+  fd.append('stamp', '1');
+  try {
+    const res = await fetch(`/orders/${orderId}/print/service`, { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.ok) alert('✓ ' + (data.message || 'Отправлено на печать в сервис'));
+    else alert('Не удалось напечатать: ' + (data.error || 'ошибка сервера'));
+  } catch (e) {
+    alert('Не удалось связаться с CRM: ' + e);
+  }
+}
+async function serviceBatchPrint() {
+  const ids = getSelectedOrderIds();
+  if (!ids.length) return;
+  const docType = document.getElementById('batch-doc-type').value;
+  const stamp = document.getElementById('batch-stamp-opt').checked ? '1' : '0';
+  if (!confirm('Отправить ' + ids.length + ' документ(ов) на принтер в сервисе?')) return;
+  const fd = new FormData();
+  fd.append('ids', ids.join(','));
+  fd.append('doc_type', docType);
+  fd.append('stamp', stamp);
+  try {
+    const res = await fetch('/orders/batch-print/service', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.ok) {
+      let msg = '✓ Отправлено на печать в сервис: ' + data.printed + ' из ' + data.total;
+      if (data.errors && data.errors.length) msg += '\nОшибки: ' + data.errors.join('; ');
+      alert(msg);
+      clearBatchSelection();
+    } else {
+      alert('Не удалось напечатать: ' + ((data.errors && data.errors.join('; ')) || data.error || 'ошибка сервера'));
+    }
+  } catch (e) {
+    alert('Не удалось связаться с CRM: ' + e);
+  }
 }
 
 (function initOrderCheckboxes() {

@@ -1,12 +1,85 @@
 {% extends "base.html" %}
 {% block content %}
+
+<style id="wh-redesign-css">
+  .wh-toolbar {
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+    padding: 10px 14px; margin-bottom: 12px;
+    border: 1px solid var(--glass-border); border-radius: 14px; background: var(--glass-surface);
+  }
+  .wh-toolbar form { display: flex; gap: 8px; flex: 1; min-width: 260px; align-items: center; margin: 0; flex-wrap: wrap; }
+  .wh-toolbar input[type="text"] { flex: 1; min-width: 200px; }
+  .wh-toolbar select { width: auto; }
+  .wh-details { margin-bottom: 18px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--glass-surface); overflow: hidden; }
+  .wh-details > summary {
+    list-style: none; cursor: pointer; padding: 12px 16px;
+    font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; user-select: none;
+  }
+  .wh-details > summary::-webkit-details-marker { display: none; }
+  .wh-details > summary::before {
+    content: "\25B8"; display: inline-block; transition: transform 0.15s ease; color: var(--text-muted);
+  }
+  .wh-details[open] > summary::before { transform: rotate(90deg); }
+  .wh-details > summary .count { color: var(--text-muted); font-weight: 500; font-size: 12.5px; }
+  .wh-details .inner { padding: 0 0 6px 0; }
+  .wh-qty-cell { line-height: 1.15; }
+  .wh-qty-cell .sub { font-size: 11px; color: var(--text-muted); }
+  table th, table td { vertical-align: middle; }
+
+  /* ===== Первый слой: обзорная панель ===== */
+  .wh-hero { border: 1px solid var(--glass-border); border-radius: 18px; background: var(--glass-surface); box-shadow: var(--glass-specular), var(--glass-shadow); margin-bottom: 16px; overflow: hidden; }
+  .wh-hero > summary { list-style: none; cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; }
+  .wh-hero > summary::-webkit-details-marker { display: none; }
+  .wh-hero > summary .h-left { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+  .wh-hero > summary .h-title { font-weight: 700; font-size: 15px; }
+  .wh-hero > summary .h-chip { font-size: 12.5px; color: var(--text-muted); display: flex; gap: 14px; flex-wrap: wrap; }
+  .wh-hero > summary .h-chip b { color: var(--text-main); font-weight: 600; }
+  .wh-hero > summary .h-chip .chip-warn { color: var(--warn-text); }
+  .wh-hero > summary .h-toggle { font-size: 12px; color: var(--text-muted); border: 1px solid var(--glass-border); border-radius: 999px; padding: 5px 12px; white-space: nowrap; }
+  .wh-hero[open] > summary { border-bottom: 1px solid var(--glass-border); }
+  .wh-hero[open] > summary .h-toggle::after { content: " \25B4"; }
+  .wh-hero:not([open]) > summary .h-toggle::after { content: " \25BE"; }
+  .wh-hero .hero-body { padding: 18px 20px 16px; }
+  .wh-hero .hero-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 900px) { .wh-hero .hero-grid, .wh-hero .jump-grid { grid-template-columns: 1fr; } }
+  .wh-hero .tile { position: relative; display: block; text-decoration: none; color: var(--text-main); border: 1px solid var(--glass-border); border-radius: 14px; background: linear-gradient(145deg, rgba(255,255,255,0.05), rgba(255,255,255,0.015)); padding: 16px 18px 14px; cursor: pointer; transition: border-color .15s, transform .15s, background .15s; }
+  .wh-hero .tile:hover { border-color: var(--glass-border-strong); transform: translateY(-2px); background: linear-gradient(145deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03)); }
+  .wh-hero .t-lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); display: flex; align-items: center; gap: 7px; }
+  .wh-hero .t-num { font-size: 32px; font-weight: 800; line-height: 1.15; margin: 6px 0 2px; letter-spacing: -.01em; }
+  .wh-hero .t-num small { font-size: 15px; font-weight: 600; color: var(--text-muted); margin-left: 4px; }
+  .wh-hero .t-sub { font-size: 12.5px; color: var(--text-muted); }
+  .wh-hero .tile-stock .t-num { color: var(--text-main); }
+  .wh-hero .tile-money .t-num { color: var(--cyan); }
+  .wh-hero .tile-reorder { border-color: var(--warn-border); background: linear-gradient(145deg, rgba(245,158,11,0.10), rgba(245,158,11,0.03)); }
+  .wh-hero .tile-reorder .t-num { color: var(--warn-text); }
+  .wh-hero .tile-reorder.ok { border-color: rgba(16,185,129,.40); background: linear-gradient(145deg, rgba(16,185,129,0.10), rgba(16,185,129,0.03)); }
+  .wh-hero .tile-reorder.ok .t-num { color: #6ee7b7; }
+  .wh-hero .t-badge { position: absolute; top: 14px; right: 14px; font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--glass-border); color: var(--text-muted); }
+  .wh-hero .tile-reorder .t-badge { color: var(--warn-text); border-color: var(--warn-border); }
+  .wh-hero .jump-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .wh-hero .jump { display: flex; align-items: center; gap: 13px; border: 1px solid var(--glass-border); border-radius: 12px; padding: 12px 16px; cursor: pointer; color: var(--text-main); text-decoration: none; background: linear-gradient(145deg, rgba(148,163,184,0.10), rgba(148,163,184,0.03)); transition: border-color .15s, transform .15s, background .15s; }
+  .wh-hero .jump:hover { border-color: var(--glass-border-strong); transform: translateY(-2px); background: linear-gradient(145deg, rgba(148,163,184,0.16), rgba(148,163,184,0.05)); }
+  .wh-hero .jump .j-ico { font-size: 21px; }
+  .wh-hero .jump .j-title { font-weight: 700; font-size: 13.5px; }
+  .wh-hero .jump .j-sub { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+  .wh-hero .jump .j-num { font-size: 21px; font-weight: 800; margin-left: auto; padding-right: 10px; white-space: nowrap; }
+  .wh-hero .jump .j-arrow { font-size: 18px; color: var(--text-muted); }
+  .wh-hero .jump.in-stock { background: linear-gradient(145deg, rgba(16,185,129,0.10), rgba(16,185,129,0.03)); border-color: rgba(16,185,129,0.35); }
+  .wh-hero .jump.in-stock .j-num { color: #6ee7b7; }
+  .wh-hero .jump.base .j-num { color: var(--text-main); }
+  .wh-hero .hero-strip { display: flex; gap: 22px; flex-wrap: wrap; padding: 10px 20px 14px; font-size: 12.5px; color: var(--text-muted); }
+  .wh-hero .hero-strip b { color: var(--text-main); font-weight: 600; }
+</style>
+
+{% macro wh_url(mode) %}/warehouse?filter_mode={{ mode }}{% if current_category %}&amp;category={{ current_category|urlencode }}{% endif %}{% if search_q %}&amp;q={{ search_q|urlencode }}{% endif %}{% endmacro %}
+
 <div class="header">
   <h1>Склад запчастей</h1>
   <div style="display:flex; gap:8px; flex-wrap:wrap;">
-    <button type="button" class="btn btn-primary" onclick="toggleCard('receive-card')">+ Приход / Новый товар</button>
-    <button type="button" class="btn btn-secondary" onclick="openSmartImportModal()">📥 Импорт Excel / CSV</button>
-    <button type="button" class="btn btn-secondary" onclick="openImportHistoryModal()">↺ Отмена импортов</button>
-    <a href="/warehouse/print?mode={{ filter_mode }}" target="_blank" class="btn btn-secondary">🖨 Печать остатков</a>
+    <button type="button" class="btn btn-primary" onclick="openReceiveModal()">+ Приход</button>
+    <button type="button" class="btn btn-secondary" onclick="openSmartImportModal()">📥 Импорт</button>
+    <button type="button" class="btn btn-secondary" onclick="openImportHistoryModal()">↺ Импорты</button>
+    <a href="/warehouse/print?mode={{ filter_mode }}" target="_blank" class="btn btn-secondary">🖨 Печать</a>
   </div>
 </div>
 
@@ -21,202 +94,149 @@
 </div>
 {% endif %}
 
-<!-- Сводные карточки -->
-<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:18px;">
-  <div class="card" style="margin-bottom:0; padding:14px 16px;">
-    <div class="text-muted" style="font-size:11px; text-transform:uppercase;">Позиций / Остаток</div>
-    <div style="font-size:20px; font-weight:700; margin-top:4px;">{{ total_sku }} поз. <span style="font-size:14px; font-weight:500; color:var(--text-muted);">({{ total_units|qty }} ед.)</span></div>
-  </div>
-  <div class="card" style="margin-bottom:0; padding:14px 16px;">
-    <div class="text-muted" style="font-size:11px; text-transform:uppercase;">Сумма в закупке</div>
-    <div style="font-size:20px; font-weight:700; margin-top:4px;">{{ total_buy_value|rub }}</div>
-  </div>
-  <div class="card" style="margin-bottom:0; padding:14px 16px;">
-    <div class="text-muted" style="font-size:11px; text-transform:uppercase;">Сумма в продаже</div>
-    <div style="font-size:20px; font-weight:700; margin-top:4px; color:#6ee7b7;">{{ total_sell_value|rub }}</div>
-  </div>
-  <div class="card" style="margin-bottom:0; padding:14px 16px;">
-    <div class="text-muted" style="font-size:11px; text-transform:uppercase;">На контроле / К заказу</div>
-    <div style="font-size:20px; font-weight:700; margin-top:4px;">
-      {{ controlled_count }} поз.
-      {% if reorder_count > 0 %}
-      <span style="font-size:13px; color:#fca5a5;">(дефицит: {{ reorder_count }})</span>
-      {% endif %}
+{% set wh_show_table = (filter_mode or '') in ['all', 'in_stock', 'out_of_stock', 'controlled', 'reorder'] or search_q or current_category %}
+{% if not wh_show_table %}
+<details class="wh-hero" id="wh-hero" open>
+  <summary>
+    <div class="h-left">
+      <span style="font-size:18px;">📦</span>
+      <span class="h-title">Обзор склада</span>
+      <span class="h-chip" id="wh-hero-chip">
+        <span><b>{{ total_sku }}</b> поз. · <b>{{ total_units|qty }}</b> ед.</span>
+        <span>на складе: <b>{{ total_buy_value|rub }}</b></span>
+        <span class="chip-warn" {% if reorder_count == 0 %}style="display:none;"{% endif %}>к закупке: <b>{{ reorder_count }}</b></span>
+      </span>
+    </div>
+    <span class="h-toggle">развернуть</span>
+  </summary>
+  <div class="hero-body">
+    <div class="hero-grid">
+      <a class="tile tile-stock" href="{{ wh_url('in_stock') }}" title="Открыть товар в наличии">
+        <div class="t-lbl">📦 Запас на складе</div>
+        <div class="t-num">{{ total_units|qty }}<small>ед.</small></div>
+        <div class="t-sub">{{ in_stock_count }} поз. в наличии · {{ out_of_stock_count }} закончилось</div>
+      </a>
+      <a class="tile tile-money" href="{{ wh_url('in_stock') }}" title="Сумма считается по остаткам в наличии">
+        <div class="t-lbl">💰 Сумма запаса</div>
+        <div class="t-num">{{ total_buy_value|rub }}<small>₽</small></div>
+        <div class="t-sub">по закупочным · продажи: {{ total_sell_value|rub }}</div>
+      </a>
+      <a class="tile tile-reorder{% if reorder_count == 0 %} ok{% endif %}" href="{{ wh_url('reorder') }}" title="Показать позиции, требующие закупки">
+        <div class="t-badge">★ контроль</div>
+        <div class="t-lbl">{% if reorder_count == 0 %}✓ Всё в норме{% else %}⚠ Нужно докупить{% endif %}</div>
+        <div class="t-num">{{ reorder_count }}<small>поз.</small></div>
+        <div class="t-sub"><span id="wh-hero-reorder-amount"></span>из {{ controlled_count }} контролируемых</div>
+      </a>
+    </div>
+    <div class="jump-grid">
+      <a class="jump base" href="{{ wh_url('all') }}" title="Вся база товаров — все позиции, которые когда-либо добавлялись">
+        <span class="j-ico">🗂</span>
+        <span><div class="j-title">Вся база товаров</div><div class="j-sub">все позиции, включая законченные</div></span>
+        <span class="j-num">{{ total_sku }}</span>
+        <span class="j-arrow">→</span>
+      </a>
+      <a class="jump in-stock" href="{{ wh_url('in_stock') }}" title="Только то, что сейчас есть на остатках">
+        <span class="j-ico">✅</span>
+        <span><div class="j-title">Товар в наличии</div><div class="j-sub">только текущие остатки</div></span>
+        <span class="j-num">{{ in_stock_count }}</span>
+        <span class="j-arrow">→</span>
+      </a>
     </div>
   </div>
+  <div class="hero-strip">
+    <span>Списано за месяц: <b>{{ monthly_written_off|qty }} шт</b></span>
+    <span>Последняя поставка: <b id="wh-hero-last-supply">—</b></span>
+    <span>Контролируемых позиций: <b>{{ controlled_count }} ★</b></span>
+  </div>
+</details>
+
+<script>
+(function () {
+  function initWarehouseHero() {
+    var parts = (typeof PARTS_DATA !== "undefined" && PARTS_DATA) ? PARTS_DATA : [];
+    var reorderMoney = 0;
+    var lastSupply = "";
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (p.is_controlled) {
+        var threshold = (p.min_quantity || 0) > 0 ? p.min_quantity : 1.0;
+        if ((p.quantity || 0) <= threshold) {
+          reorderMoney += Math.max(0, threshold - (p.quantity || 0)) * (p.buy_price || 0);
+        }
+      }
+      if (p.last_supply_date && p.last_supply_date > lastSupply) lastSupply = p.last_supply_date;
+    }
+    var amountEl = document.getElementById("wh-hero-reorder-amount");
+    if (amountEl && reorderMoney > 0) {
+      amountEl.textContent = "≈ " + Math.round(reorderMoney).toLocaleString("ru-RU") + " ₽ на докупку · ";
+    }
+    var ls = document.getElementById("wh-hero-last-supply");
+    if (ls && lastSupply) {
+      var bits = lastSupply.split("-");
+      if (bits.length === 3) ls.textContent = bits[2] + "." + bits[1] + "." + bits[0];
+    }
+    var hero = document.getElementById("wh-hero");
+    if (hero) {
+      try {
+        if (localStorage.getItem("whHeroCollapsed") === "1") hero.removeAttribute("open");
+      } catch (e) {}
+      hero.addEventListener("toggle", function () {
+        try { localStorage.setItem("whHeroCollapsed", hero.hasAttribute("open") ? "0" : "1"); } catch (e) {}
+      });
+    }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initWarehouseHero);
+  } else {
+    initWarehouseHero();
+  }
+})();
+</script>
+{% endif %}
+
+{% set wh_section_title = ('Вся база товаров' if filter_mode == 'all' else ('Товар в наличии' if filter_mode == 'in_stock' else ('Закончились' if filter_mode == 'out_of_stock' else ('На контроле' if filter_mode == 'controlled' else ('Нужна закупка' if filter_mode == 'reorder' else ('Результаты поиска' if search_q else ('Категория: ' ~ current_category))))))) %}
+{% if wh_show_table %}
+<div style="display:flex; align-items:center; gap:12px; margin-bottom:12px; flex-wrap:wrap;">
+  <a href="/warehouse" class="btn btn-secondary btn-sm" style="margin:0;">&larr; Назад на обзор</a>
+  <span style="font-weight:700; font-size:15.5px;">{{ wh_section_title }}</span>
 </div>
-
-<!-- Форма прихода товара -->
-<div id="receive-card" class="card" style="display:none;">
-  <h3 style="margin-bottom:14px;">Оформить приход на склад (поставка)</h3>
-  <form method="post" action="/warehouse/receive">
-    <div class="form-grid">
-      <div>
-        <label>Пополнить существующий товар (или оставить пустым для нового)</label>
-        <select name="existing_part_id" id="rec-existing-part" onchange="onSelectReceivePart()">
-          <option value="">+ Создать новую карточку товара</option>
-          {% for p in all_parts %}
-          <option value="{{ p.id }}">[{{ p.internal_code or '—' }} | {{ p.sku or '—' }}] {{ p.name }} (ост: {{ p.quantity|qty }})</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label>Дата поставки *</label>
-        <input type="date" name="supply_date" value="{{ today }}" required>
-      </div>
-      <div>
-        <label>Способ оплаты поставщику</label>
-        <select name="payment_method" id="rec-payment-method" onchange="onPaymentMethodChange()">
-          <option value="Безналичный расчет">Безналичный расчет</option>
-          <option value="Наличные">Наличные</option>
-          <option value="Личные: А. Дубина">Личные: А. Дубина</option>
-          <option value="Личные: А. Зайцев">Личные: А. Зайцев</option>
-        </select>
-      </div>
-      <div>
-        <label id="rec-invoice-label">Номер накладной (для безнала) *</label>
-        <input type="text" name="invoice_number" id="rec-invoice" placeholder="Например: УПД-4512 от 30.11">
-      </div>
-      <div>
-        <label>Поставщик</label>
-        <input type="text" name="supplier" placeholder="БалтКам / АвтоПитер / ГАЗ Детали">
-      </div>
-      <div>
-        <label>Внутренний номер</label>
-        <input type="text" name="internal_code" id="rec-int-code" value="{{ next_internal_code }}" placeholder="ГЗ-0001">
-      </div>
-      <div>
-        <label>Артикул производителя</label>
-        <input type="text" name="sku" id="rec-sku" placeholder="2105-1012005 / 5266016">
-      </div>
-      <div>
-        <label>Наименование запчасти *</label>
-        <input type="text" name="name" id="rec-name" placeholder="Фильтр масляный Cummins ISF 2.8" required>
-      </div>
-      <div>
-        <label>Категория</label>
-        <select name="category" id="rec-category">
-          {% for cat in categories %}
-          <option value="{{ cat }}">{{ cat }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label>Количество *</label>
-        <input type="number" step="any" min="0.1" name="quantity" id="rec-qty" value="1" required>
-      </div>
-      <div>
-        <label>Ед. изм.</label>
-        <select name="unit" id="rec-unit">
-          <option value="шт">шт</option>
-          <option value="л">л</option>
-          <option value="компл">компл</option>
-          <option value="м">м</option>
-        </select>
-      </div>
-      <div>
-        <label>Цена покупки (за 1 ед.) ₽ *</label>
-        <input type="number" step="any" min="0" name="buy_price" id="rec-buy" value="0" required>
-      </div>
-      <div>
-        <label>Цена продажи (за 1 ед.) ₽ <span style="font-weight:400;">
-          <a href="#" onclick="applyMarkup(15); return false;" style="color:#7dd3fc;">+15%</a> ·
-          <a href="#" onclick="applyMarkup(20); return false;" style="color:#7dd3fc;">+20%</a> ·
-          <a href="#" onclick="applyMarkup(30); return false;" style="color:#7dd3fc;">+30%</a>
-        </span></label>
-        <input type="number" step="any" min="0" name="sell_price" id="rec-sell" value="0" required>
-      </div>
-      <div>
-        <label>Полка / место хранения</label>
-        <input type="text" name="location" id="rec-location" placeholder="Стеллаж 2, полка 3">
-      </div>
-      <div>
-        <label>Мин. остаток для контроля</label>
-        <input type="number" step="any" min="0" name="min_quantity" id="rec-min-qty" value="0">
-      </div>
-    </div>
-
-    <div style="display:flex; gap:18px; flex-wrap:wrap; margin:8px 0 14px; align-items:center;">
-      <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
-        <input type="checkbox" name="is_controlled" id="rec-controlled" value="1" style="width:auto;">
-        <span>★ Целенаправленно контролировать остаток (подсказывать заказ)</span>
-      </label>
-
-      <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
-        <input type="checkbox" name="record_dds" value="1" style="width:auto;">
-        <span>Провести оплату закупки в ДДС на счёт:</span>
-      </label>
-      <select name="dds_account" id="rec-dds-account" style="width:auto; padding:5px 10px;">
-        {% for acc in accounts %}
-        <option value="{{ acc }}" {% if acc == 'Расчетный счет' %}selected{% endif %}>{{ acc }}</option>
-        {% endfor %}
-      </select>
-    </div>
-
-    <div style="display:flex; gap:8px;">
-      <button type="submit" class="btn btn-primary">Провести приход</button>
-      <button type="button" class="btn btn-secondary" onclick="toggleCard('receive-card')">Отмена</button>
-    </div>
-  </form>
-</div>
-
-<!-- Импорт Excel / CSV -->
-<div id="import-card" class="card" style="display:none;">
-  <h3 style="margin-bottom:10px;">Импорт прайса / остатков из Excel (.xlsx) или CSV</h3>
-  <p class="text-muted" style="margin-bottom:12px;">
-    Таблица должна содержать строку заголовков со словами: <strong>Внутренний номер</strong> (необязательно), <strong>Артикул</strong>, <strong>Наименование</strong>, <strong>Количество</strong>, <strong>Закупка</strong>, <strong>Продажа</strong>.
-  </p>
-  <form method="post" action="/warehouse/import" enctype="multipart/form-data" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-    <input type="file" name="file" accept=".xlsx,.csv,.txt" required style="max-width:340px;">
-    <button type="submit" class="btn btn-primary">Загрузить на склад</button>
-    <button type="button" class="btn btn-secondary" onclick="toggleCard('import-card')">Отмена</button>
-  </form>
-</div>
-
-<!-- Фильтры и быстрые вкладки -->
 <div class="filters">
-  <a href="/warehouse?filter_mode=all" class="filter-pill {% if filter_mode == 'all' %}active{% endif %}">Все позиции ({{ total_sku }})</a>
-  <a href="/warehouse?filter_mode=in_stock" class="filter-pill {% if filter_mode == 'in_stock' %}active{% endif %}">В наличии</a>
-  <a href="/warehouse?filter_mode=controlled" class="filter-pill {% if filter_mode == 'controlled' %}active{% endif %}">★ На контроле ({{ controlled_count }})</a>
-  <a href="/warehouse?filter_mode=reorder" class="filter-pill {% if filter_mode == 'reorder' %}active{% endif %}" {% if reorder_count > 0 %}style="border-color:rgba(239,68,68,0.5); color:#fca5a5;"{% endif %}>
-    ⚠ Пора заказывать ({{ reorder_count }})
-  </a>
+  <a href="{{ wh_url('in_stock') }}" class="filter-pill {% if filter_mode == 'in_stock' %}active{% endif %}">В наличии ({{ in_stock_count }})</a>
+  <a href="{{ wh_url('out_of_stock') }}" class="filter-pill {% if filter_mode == 'out_of_stock' %}active{% endif %}" {% if out_of_stock_count > 0 %}style="border-color:rgba(239,68,68,0.35);"{% endif %}>Закончились ({{ out_of_stock_count }})</a>
+  <a href="{{ wh_url('controlled') }}" class="filter-pill {% if filter_mode == 'controlled' %}active{% endif %}">★ На контроле ({{ controlled_count }})</a>
+  <a href="{{ wh_url('reorder') }}" class="filter-pill {% if filter_mode == 'reorder' %}active{% endif %}" {% if reorder_count > 0 %}style="border-color:rgba(251,191,36,0.4);"{% endif %}>Нужна закупка ({{ reorder_count }})</a>
+  <a href="{{ wh_url('all') }}" class="filter-pill {% if filter_mode == 'all' %}active{% endif %}">Все ({{ total_sku }})</a>
 </div>
 
-<div class="card" style="padding:14px 18px;">
-  <form method="get" action="/warehouse" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+<div class="wh-toolbar">
+  <form method="get" action="/warehouse" id="wh-filter-form">
     <input type="hidden" name="filter_mode" value="{{ filter_mode }}">
-    <div style="min-width:170px;">
-      <label>Категория</label>
-      <select name="category" onchange="this.form.submit()">
-        <option value="">Все категории</option>
-        {% for cat in categories %}
-        <option value="{{ cat }}" {% if current_category == cat %}selected{% endif %}>{{ cat }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div style="flex:1; min-width:230px;">
-      <label>Поиск (название, артикул производителя, внутренний №, накладная)</label>
-      <input type="text" name="q" value="{{ search_q }}" placeholder="Например: ГЗ-0001, 5266016, фильтр, УПД...">
-    </div>
-    <button type="submit" class="btn btn-primary">Найти</button>
-    <a href="/warehouse" class="btn btn-secondary">Сброс</a>
+    <select name="category" onchange="submitWhFilter()">
+      <option value="">Все категории</option>
+      {% for cat in categories %}
+      <option value="{{ cat }}" {% if current_category == cat %}selected{% endif %}>{{ cat }}</option>
+      {% endfor %}
+    </select>
+    <input type="text" name="q" id="wh-search-input" value="{{ search_q }}" placeholder="Поиск: ГЗ-0001, 5266016, фильтр, УПД, стеллаж..." autocomplete="off">
+    <button type="button" class="btn btn-secondary btn-sm" onclick="submitWhFilter()">Найти</button>
+    {% if search_q or current_category %}
+    <a href="/warehouse?filter_mode={{ filter_mode }}" class="btn btn-secondary btn-sm" title="Сбросить поиск и категорию">× Сброс</a>
+    {% endif %}
   </form>
 </div>
+{% endif %}
 
-<!-- Таблица остатков -->
+{% if wh_show_table %}
 <div class="card" style="padding:0; overflow-x:auto;">
   <table>
     <thead>
       <tr>
-        <th style="width:42px; text-align:center;" title="Целенаправленный контроль">★</th>
-        <th>Внутр. № / Артикул</th>
-        <th>Наименование</th>
-        <th>Остаток</th>
-        <th>Цена покупки</th>
-        <th>Цена продажи</th>
-        <th>Последняя поставка / Накладная</th>
-        <th>Действия</th>
+        <th style="width:38px; text-align:center;" title="Целенаправленный контроль">★</th>
+        <th>Товар</th>
+        <th style="width:130px;">Остаток</th>
+        <th style="width:170px;">Цены (закуп / прод.)</th>
+        <th style="width:160px;">Поставка</th>
+        <th style="width:130px;">Действия</th>
       </tr>
     </thead>
     <tbody>
@@ -230,80 +250,43 @@
           </form>
         </td>
         <td>
-          <div><strong>{{ p.internal_code or '—' }}</strong></div>
-          <div class="text-muted">{{ p.sku or 'Без артикула' }}</div>
-        </td>
-        <td>
           <div><strong>{{ p.name }}</strong></div>
-          <div class="text-muted">{{ p.category }}{% if p.location %} • {{ p.location }}{% endif %}</div>
+          <div class="text-muted" style="font-size:12px;">
+            {{ p.internal_code or '—' }}{% if p.sku %} · {{ p.sku }}{% endif %} · {{ p.category }}{% if p.location %} · {{ p.location }}{% endif %}
+          </div>
         </td>
-        <td>
+        <td class="wh-qty-cell">
           {% if p.needs_reorder %}
-          <span class="badge badge-wait">{{ p.quantity|qty }} {{ p.unit }} (мин. {{ p.min_quantity|qty }})</span>
+          <span class="badge badge-wait">{{ p.quantity|qty }} {{ p.unit }}</span>
+          <div class="sub">мин. {{ p.min_quantity|qty }}</div>
           {% elif (p.quantity or 0) <= 0 %}
           <span class="badge" style="opacity:0.65;">0 {{ p.unit }}</span>
           {% else %}
           <span class="badge badge-paid">{{ p.quantity|qty }} {{ p.unit }}</span>
           {% endif %}
         </td>
-        <td>{{ p.buy_price|rub }}</td>
-        <td><strong>{{ p.sell_price|rub }}</strong></td>
         <td>
-          <div>{{ p.last_supply_date.strftime('%d.%m.%Y') if p.last_supply_date else '—' }}</div>
-          {% if p.last_invoice_number %}<div class="text-muted">Накл: {{ p.last_invoice_number }}</div>{% endif %}
+          <div class="text-muted" style="font-size:12px;">{{ p.buy_price|rub }}</div>
+          <div><strong>{{ p.sell_price|rub }}</strong></div>
         </td>
         <td>
-          <div style="display:flex; gap:4px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="quickReceive({{ p.id }})" title="Оформить приход">+ Приход</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditRow('edit-{{ p.id }}')" title="Редактировать">Ред.</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditRow('wo-{{ p.id }}')" title="Списать со склада">− Списать</button>
+          <div style="font-size:12.5px;">{{ p.last_supply_date.strftime('%d.%m.%Y') if p.last_supply_date else '—' }}</div>
+          {% if p.last_invoice_number %}<div class="text-muted" style="font-size:11.5px;">{{ p.last_invoice_number }}</div>{% endif %}
+        </td>
+        <td>
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openReceiveModal({{ p.id }})" title="Оформить приход">+</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openEditPart({{ p.id }})" title="Редактировать карточку">✎</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditRow('wo-{{ p.id }}')" title="Списать со склада">−</button>
           </div>
-        </td>
-      </tr>
-      <!-- Скрытая строка редактирования -->
-      <tr id="edit-{{ p.id }}" style="display:none; background:rgba(255,255,255,0.03);">
-        <td colspan="8" style="padding:14px;">
-          <form method="post" action="/warehouse/{{ p.id }}/edit">
-            <div class="form-grid" style="margin-bottom:10px;">
-              <div><label>Внутренний номер</label><input type="text" name="internal_code" value="{{ p.internal_code }}"></div>
-              <div><label>Артикул производителя</label><input type="text" name="sku" value="{{ p.sku }}"></div>
-              <div><label>Наименование *</label><input type="text" name="name" value="{{ p.name }}" required></div>
-              <div>
-                <label>Категория</label>
-                <select name="category">
-                  {% for cat in categories %}
-                  <option value="{{ cat }}" {% if p.category == cat %}selected{% endif %}>{{ cat }}</option>
-                  {% endfor %}
-                </select>
-              </div>
-              <div><label>Остаток</label><input type="number" step="any" name="quantity" value="{{ p.quantity }}"></div>
-              <div><label>Ед. изм.</label><input type="text" name="unit" value="{{ p.unit }}"></div>
-              <div><label>Цена покупки ₽</label><input type="number" step="any" name="buy_price" value="{{ p.buy_price }}"></div>
-              <div><label>Цена продажи ₽</label><input type="number" step="any" name="sell_price" value="{{ p.sell_price }}"></div>
-              <div><label>Мин. остаток (контроль)</label><input type="number" step="any" name="min_quantity" value="{{ p.min_quantity }}"></div>
-              <div><label>Дата поставки</label><input type="date" name="last_supply_date" value="{{ p.last_supply_date.isoformat() if p.last_supply_date else '' }}"></div>
-              <div><label>Номер накладной</label><input type="text" name="last_invoice_number" value="{{ p.last_invoice_number }}"></div>
-              <div><label>Полка / место</label><input type="text" name="location" value="{{ p.location }}"></div>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-              <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
-                <input type="checkbox" name="is_controlled" value="1" {% if p.is_controlled %}checked{% endif %} style="width:auto;">
-                <span>★ Контролировать остаток для своевременного заказа</span>
-              </label>
-              <div style="display:flex; gap:6px;">
-                <button type="submit" class="btn btn-primary btn-sm">Сохранить изменения</button>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditRow('edit-{{ p.id }}')">Закрыть</button>
-              </div>
-            </div>
-          </form>
         </td>
       </tr>
       <!-- Скрытая строка ручного списания -->
       <tr id="wo-{{ p.id }}" style="display:none; background:rgba(239,68,68,0.05);">
-        <td colspan="8" style="padding:12px 14px;">
+        <td colspan="6" style="padding:12px 14px;">
           <form method="post" action="/warehouse/{{ p.id }}/writeoff" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
             <div><label>Дата списания</label><input type="date" name="move_date" value="{{ today }}" required></div>
-            <div><label>Списать кол-во ({{ p.unit }})</label><input type="number" step="any" min="0.1" name="quantity" value="1" required style="width:120px;"></div>
+            <div><label>Кол-во ({{ p.unit }})</label><input type="number" step="any" min="0.1" name="quantity" value="1" required style="width:110px;"></div>
             <div style="flex:1; min-width:200px;"><label>Причина списания</label><input type="text" name="comment" placeholder="На нужды сервиса / брак / инвентаризация"></div>
             <button type="submit" class="btn btn-danger btn-sm">Списать</button>
             <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditRow('wo-{{ p.id }}')">Отмена</button>
@@ -312,74 +295,312 @@
       </tr>
       {% else %}
       <tr>
-        <td colspan="8" style="text-align:center; color:var(--text-muted); padding:28px;">
-          На складе пока нет позиций по выбранному фильтру — нажмите «+ Приход / Новый товар» или загрузите Excel.
+        <td colspan="6" style="text-align:center; color:var(--text-muted); padding:28px;">
+          Ничего не найдено по фильтрам. Нажмите «+ Приход», чтобы добавить товар, или загрузите прайс через «Импорт».
         </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+{% endif %}
 
-<!-- Журнал движений склада -->
-<h3 style="margin:22px 0 10px;">Журнал поставок и списаний (последние 40 операций)</h3>
-<div class="card" style="padding:0; overflow-x:auto;">
-  <table>
-    <thead>
-      <tr>
-        <th>Дата</th>
-        <th>Операция</th>
-        <th>Внутр. № / Артикул</th>
-        <th>Запчасть</th>
-        <th>Кол-во</th>
-        <th>Цена закуп. / прод.</th>
-        <th>Накладная / Оплата / Основание</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for m in movements %}
-      <tr>
-        <td>{{ m.move_date.strftime('%d.%m.%Y') }}</td>
-        <td>
-          {% if m.move_type == 'Приход' or m.move_type == 'Возврат (ЗН)' %}
-          <span class="badge badge-paid">{{ m.move_type }}</span>
+{% if wh_show_table %}
+<details class="wh-details">
+  <summary>
+    Журнал поставок и списаний <span class="count">— последние 40 операций</span>
+  </summary>
+  <div class="inner">
+    <div style="padding:0 0 8px; overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Дата</th>
+            <th>Операция</th>
+            <th>Внутр. № / Артикул</th>
+            <th>Запчасть</th>
+            <th>Кол-во</th>
+            <th>Цена закуп. / прод.</th>
+            <th>Накладная / Оплата / Основание</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in movements %}
+          <tr>
+            <td>{{ m.move_date.strftime('%d.%m.%Y') }}</td>
+            <td>
+              {% if m.move_type == 'Приход' or m.move_type == 'Возврат (ЗН)' %}
+              <span class="badge badge-paid">{{ m.move_type }}</span>
+              {% else %}
+              <span class="badge badge-wait">{{ m.move_type }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <strong>{{ m.part.internal_code or '—' }}</strong>
+              {% if m.part.sku %}<div class="text-muted">{{ m.part.sku }}</div>{% endif %}
+            </td>
+            <td>{{ m.part.name }}</td>
+            <td><strong>{% if m.move_type in ('Приход', 'Возврат (ЗН)') %}+{% else %}−{% endif %}{{ m.quantity|qty }} {{ m.part.unit }}</strong></td>
+            <td>{{ m.buy_price|rub }} / {{ m.sell_price|rub }}</td>
+            <td>
+              {% if m.invoice_number %}<div>Накладная: <strong>{{ m.invoice_number }}</strong></div>{% endif %}
+              {% if m.payment_method %}<div class="text-muted">{{ m.payment_method }}{% if m.supplier %} • {{ m.supplier }}{% endif %}</div>{% endif %}
+              {% if m.comment %}<div class="text-muted">{{ m.comment }}</div>{% endif %}
+            </td>
+          </tr>
           {% else %}
-          <span class="badge badge-wait">{{ m.move_type }}</span>
-          {% endif %}
-        </td>
-        <td>
-          <strong>{{ m.part.internal_code or '—' }}</strong>
-          {% if m.part.sku %}<div class="text-muted">{{ m.part.sku }}</div>{% endif %}
-        </td>
-        <td>{{ m.part.name }}</td>
-        <td><strong>{% if m.move_type in ('Приход', 'Возврат (ЗН)') %}+{% else %}−{% endif %}{{ m.quantity|qty }} {{ m.part.unit }}</strong></td>
-        <td>{{ m.buy_price|rub }} / {{ m.sell_price|rub }}</td>
-        <td>
-          {% if m.invoice_number %}<div>Накладная: <strong>{{ m.invoice_number }}</strong></div>{% endif %}
-          {% if m.payment_method %}<div class="text-muted">{{ m.payment_method }}{% if m.supplier %} • {{ m.supplier }}{% endif %}</div>{% endif %}
-          {% if m.comment %}<div class="text-muted">{{ m.comment }}</div>{% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:20px;">Движений по складу пока нет</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+          <tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:20px;">Движений по складу пока нет</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</details>
+{% endif %}
+
+<!-- МОДАЛЬНОЕ ОКНО: ПРИХОД НА СКЛАД -->
+<div id="receive-modal" style="display:none; position:fixed; inset:0; z-index:9970; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:min(880px, 96vw); max-height:92vh; overflow-y:auto; margin:0;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Приход на склад (поставка)</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeReceiveModal()">×</button>
+    </div>
+    <form method="post" action="/warehouse/receive">
+      <div class="form-grid">
+        <div style="grid-column: 1 / -1;">
+          <label>Пополнить существующий товар (или оставить пустым для нового)</label>
+          <select name="existing_part_id" id="rec-existing-part" onchange="onSelectReceivePart()">
+            <option value="">+ Создать новую карточку товара</option>
+            {% for p in all_parts %}
+            <option value="{{ p.id }}">[{{ p.internal_code or '—' }} | {{ p.sku or '—' }}] {{ p.name }} (ост: {{ p.quantity|qty }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Дата поставки *</label>
+          <input type="date" name="supply_date" value="{{ today }}" required>
+        </div>
+        <div>
+          <label>Способ оплаты поставщику</label>
+          <select name="payment_method" id="rec-payment-method" onchange="onPaymentMethodChange()">
+            <option value="Безналичный расчет">Безналичный расчет</option>
+            <option value="Наличные">Наличные</option>
+            <option value="Личные: А. Дубина">Личные: А. Дубина</option>
+            <option value="Личные: А. Зайцев">Личные: А. Зайцев</option>
+          </select>
+        </div>
+        <div>
+          <label id="rec-invoice-label">Номер накладной (для безнала) *</label>
+          <input type="text" name="invoice_number" id="rec-invoice" placeholder="Например: УПД-4512 от 30.11">
+        </div>
+        <div>
+          <label>Поставщик</label>
+          <input type="text" name="supplier" placeholder="БалтКам / АвтоПитер / ГАЗ Детали">
+        </div>
+      </div>
+
+      <div id="rec-new-fields">
+        <div style="font-size:12px; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin:4px 0 8px;">Карточка нового товара</div>
+        <div class="form-grid">
+          <div>
+            <label>Внутренний номер</label>
+            <input type="text" name="internal_code" id="rec-int-code" value="{{ next_internal_code }}" placeholder="ГЗ-0001">
+          </div>
+          <div>
+            <label>Артикул производителя</label>
+            <input type="text" name="sku" id="rec-sku" placeholder="2105-1012005 / 5266016">
+          </div>
+          <div>
+            <label>Наименование запчасти *</label>
+            <input type="text" name="name" id="rec-name" placeholder="Фильтр масляный Cummins ISF 2.8" required>
+          </div>
+          <div>
+            <label>Категория</label>
+            <select name="category" id="rec-category">
+              {% for cat in categories %}
+              <option value="{{ cat }}">{{ cat }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label>Ед. изм.</label>
+            <select name="unit" id="rec-unit">
+              <option value="шт">шт</option>
+              <option value="л">л</option>
+              <option value="компл">компл</option>
+              <option value="м">м</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div>
+          <label>Количество *</label>
+          <input type="number" step="any" min="0.1" name="quantity" id="rec-qty" value="1" required>
+        </div>
+        <div>
+          <label>Цена покупки (за 1 ед.) ₽ *</label>
+          <input type="number" step="any" min="0" name="buy_price" id="rec-buy" value="0" required>
+        </div>
+        <div>
+          <label>Цена продажи (за 1 ед.) ₽ <span style="font-weight:400;">
+            <a href="#" onclick="applyMarkup(15); return false;" style="color:#7dd3fc;">+15%</a> ·
+            <a href="#" onclick="applyMarkup(20); return false;" style="color:#7dd3fc;">+20%</a> ·
+            <a href="#" onclick="applyMarkup(30); return false;" style="color:#7dd3fc;">+30%</a>
+          </span></label>
+          <input type="number" step="any" min="0" name="sell_price" id="rec-sell" value="0" required>
+        </div>
+      </div>
+
+      <details style="margin-bottom:12px;">
+        <summary style="cursor:pointer; font-size:13px; color:var(--text-muted); font-weight:600;">Дополнительно: оплата в ДДС, полка, мин. остаток, контроль</summary>
+        <div class="form-grid" style="margin:10px 0 0;">
+          <div>
+            <label>Полка / место хранения</label>
+            <input type="text" name="location" id="rec-location" placeholder="Стеллаж 2, полка 3">
+          </div>
+          <div>
+            <label>Мин. остаток для контроля</label>
+            <input type="number" step="any" min="0" name="min_quantity" id="rec-min-qty" value="0">
+          </div>
+          <div style="display:flex; align-items:center;">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+              <input type="checkbox" name="is_controlled" id="rec-controlled" value="1" style="width:auto;">
+              <span>★ Контролировать остаток</span>
+            </label>
+          </div>
+        </div>
+        <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-top:10px;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+            <input type="checkbox" name="record_dds" value="1" style="width:auto;">
+            <span>Провести оплату закупки в ДДС на счёт:</span>
+          </label>
+          <select name="dds_account" id="rec-dds-account" style="width:auto; padding:5px 10px;">
+            {% for acc in accounts %}
+            <option value="{{ acc }}" {% if acc == 'Расчетный счет' %}selected{% endif %}>{{ acc }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </details>
+
+      <div style="display:flex; gap:8px;">
+        <button type="submit" class="btn btn-primary">Провести приход</button>
+        <button type="button" class="btn btn-secondary" onclick="closeReceiveModal()">Отмена</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: РЕДАКТИРОВАНИЕ ТОВАРА -->
+<div id="edit-part-modal" style="display:none; position:fixed; inset:0; z-index:9990; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:min(860px, 96vw); max-height:90vh; overflow:auto; margin:0; border:1px solid rgba(148,163,184,0.22);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Редактировать товар</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeEditPart()">×</button>
+    </div>
+    <form id="edit-part-form" method="post">
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div><label>Внутренний номер</label><input type="text" name="internal_code" id="edit-part-internal-code"></div>
+        <div><label>Артикул производителя</label><input type="text" name="sku" id="edit-part-sku"></div>
+        <div><label>Наименование *</label><input type="text" name="name" id="edit-part-name" required></div>
+        <div>
+          <label>Категория</label>
+          <select name="category" id="edit-part-category">
+            {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div><label>Остаток</label><input type="number" step="any" min="0" name="quantity" id="edit-part-quantity"></div>
+        <div><label>Ед. изм. *</label><input type="text" name="unit" id="edit-part-unit" required></div>
+        <div><label>Цена покупки ₽</label><input type="number" step="any" min="0" name="buy_price" id="edit-part-buy-price"></div>
+        <div><label>Цена продажи ₽</label><input type="number" step="any" min="0" name="sell_price" id="edit-part-sell-price"></div>
+        <div><label>Мин. остаток</label><input type="number" step="any" min="0" name="min_quantity" id="edit-part-min-quantity"></div>
+        <div><label>Дата поставки</label><input type="date" name="last_supply_date" id="edit-part-last-supply-date"></div>
+        <div><label>Номер накладной</label><input type="text" name="last_invoice_number" id="edit-part-last-invoice"></div>
+        <div><label>Полка / место</label><input type="text" name="location" id="edit-part-location"></div>
+      </div>
+      <label style="display:flex; align-items:center; gap:6px; margin:0 0 12px; cursor:pointer;">
+        <input type="checkbox" name="is_controlled" id="edit-part-controlled" value="1" style="width:auto;">
+        <span>★ Контролировать остаток для своевременного заказа</span>
+      </label>
+      <div style="display:flex; gap:8px;">
+        <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+        <button type="button" class="btn btn-secondary" onclick="closeEditPart()">Отмена</button>
+      </div>
+    </form>
+  </div>
 </div>
 
 <script>
 const PARTS_DATA = {{ parts_json | tojson }};
 const DEFAULT_INT_CODE = {{ next_internal_code | tojson }};
 
-function toggleCard(id) {
-  const el = document.getElementById(id);
-  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+function openReceiveModal(partId) {
+  const modal = document.getElementById('receive-modal');
+  const sel = document.getElementById('rec-existing-part');
+  if (partId) {
+    sel.value = String(partId);
+  }
+  onSelectReceivePart();
+  modal.style.display = 'flex';
+  if (partId) {
+    document.getElementById('rec-qty').focus();
+  } else {
+    document.getElementById('rec-name').focus();
+  }
 }
+
+function closeReceiveModal() {
+  document.getElementById('receive-modal').style.display = 'none';
+}
+
+document.getElementById('receive-modal').addEventListener('click', function(event) {
+  if (event.target === this) closeReceiveModal();
+});
 
 function toggleEditRow(id) {
   const el = document.getElementById(id);
   el.style.display = el.style.display === 'none' ? 'table-row' : 'none';
 }
+
+function openEditPart(partId) {
+  const part = PARTS_DATA.find((item) => item.id === partId);
+  if (!part) return;
+
+  document.getElementById('edit-part-form').action = '/warehouse/' + partId + '/edit';
+  document.getElementById('edit-part-internal-code').value = part.internal_code || '';
+  document.getElementById('edit-part-sku').value = part.sku || '';
+  document.getElementById('edit-part-name').value = part.name || '';
+  document.getElementById('edit-part-category').value = part.category || 'Запчасти';
+  document.getElementById('edit-part-quantity').value = part.quantity || 0;
+  document.getElementById('edit-part-unit').value = part.unit || 'шт';
+  document.getElementById('edit-part-buy-price').value = part.buy_price || 0;
+  document.getElementById('edit-part-sell-price').value = part.sell_price || 0;
+  document.getElementById('edit-part-min-quantity').value = part.min_quantity || 0;
+  document.getElementById('edit-part-last-supply-date').value = part.last_supply_date || '';
+  document.getElementById('edit-part-last-invoice').value = part.last_invoice_number || '';
+  document.getElementById('edit-part-location').value = part.location || '';
+  document.getElementById('edit-part-controlled').checked = !!part.is_controlled;
+  document.getElementById('edit-part-modal').style.display = 'flex';
+  document.getElementById('edit-part-name').focus();
+}
+
+function closeEditPart() {
+  document.getElementById('edit-part-modal').style.display = 'none';
+}
+
+document.getElementById('edit-part-modal').addEventListener('click', function(event) {
+  if (event.target === this) closeEditPart();
+});
+
+document.addEventListener('keydown', function(event) {
+  if (event.key === 'Escape') {
+    closeEditPart();
+    closeReceiveModal();
+  }
+});
 
 function applyMarkup(pct) {
   const buy = parseFloat(document.getElementById('rec-buy').value || '0');
@@ -404,8 +625,14 @@ function onPaymentMethodChange() {
 function onSelectReceivePart() {
   const pid = parseInt(document.getElementById('rec-existing-part').value || '0', 10);
   const part = PARTS_DATA.find(p => p.id === pid);
+  const newFields = document.getElementById('rec-new-fields');
+  const nameInput = document.getElementById('rec-name');
+
   if (part) {
-    document.getElementById('rec-int-code').value = part.internal_code || DEFAULT_INT_CODE;
+    // Режим пополнения: карточку товара скрываем, поля заполняем тихо
+    newFields.style.display = 'none';
+    nameInput.required = false;
+    document.getElementById('rec-int-code').value = part.internal_code || '';
     document.getElementById('rec-sku').value = part.sku || '';
     document.getElementById('rec-name').value = part.name || '';
     document.getElementById('rec-category').value = part.category || 'Запчасти';
@@ -416,6 +643,8 @@ function onSelectReceivePart() {
     document.getElementById('rec-location').value = part.location || '';
     document.getElementById('rec-controlled').checked = !!part.is_controlled;
   } else {
+    newFields.style.display = 'block';
+    nameInput.required = true;
     document.getElementById('rec-int-code').value = DEFAULT_INT_CODE;
     document.getElementById('rec-sku').value = '';
     document.getElementById('rec-name').value = '';
@@ -427,16 +656,25 @@ function onSelectReceivePart() {
   }
 }
 
-function quickReceive(partId) {
-  const card = document.getElementById('receive-card');
-  card.style.display = 'block';
-  const sel = document.getElementById('rec-existing-part');
-  sel.value = String(partId);
-  onSelectReceivePart();
-  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+// Живой поиск: автосабмит с задержкой
+(function() {
+  const input = document.getElementById('wh-search-input');
+  const form = document.getElementById('wh-filter-form');
+  if (!input || !form) return;
+  let timer = null;
+  input.addEventListener('input', function() {
+    clearTimeout(timer);
+    timer = setTimeout(() => form.submit(), 550);
+  });
+  input.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); form.submit(); }
+  });
+})();
+
+function submitWhFilter() {
+  document.getElementById('wh-filter-form').submit();
 }
 </script>
-
 
 <!-- МОДАЛЬНОЕ ОКНО: УМНЫЙ ИМПОРТ CSV / EXCEL С ПРЕДПРОСМОТРОМ -->
 <div id="smart-import-modal" style="display:none; position:fixed; inset:0; z-index:9980; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
@@ -871,105 +1109,6 @@ async function runCleanupByDate() {
   }
 }
 </script>
-
-
-<!-- СВОРАЧИВАЕМЫЙ ЖУРНАЛ ПОСТАВОК И СПИСАНИЙ -->
-<style id="wh-journal-collapse-css">
-.wh-journal-details {
-  margin-top: 18px;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(15, 23, 38, 0.55);
-  overflow: hidden;
-}
-.wh-journal-summary {
-  list-style: none;
-  cursor: pointer;
-  padding: 14px 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-weight: 700;
-  font-size: 15px;
-  color: #f8fafc;
-  user-select: none;
-  transition: background 0.18s ease;
-}
-.wh-journal-summary::-webkit-details-marker {
-  display: none;
-}
-.wh-journal-summary:hover {
-  background: rgba(255, 255, 255, 0.04);
-}
-.wh-journal-chevron {
-  display: inline-block;
-  margin-right: 10px;
-  font-size: 12px;
-  color: #fbbf24;
-  transition: transform 0.2s ease;
-}
-.wh-journal-details[open] .wh-journal-chevron {
-  transform: rotate(90deg);
-}
-.wh-journal-hint {
-  font-size: 12px;
-  font-weight: 500;
-  color: #94a3b8;
-}
-.wh-journal-body {
-  padding: 0 14px 14px 14px;
-}
-</style>
-
-<script id="wh-journal-collapse-js">
-(function() {
-  function initCollapsibleJournal() {
-    const headings = document.querySelectorAll('h2, h3, h4');
-    let targetHeading = null;
-    for (const h of headings) {
-      if (/Журнал поставок и списаний/i.test(h.textContent || '')) {
-        targetHeading = h;
-        break;
-      }
-    }
-    if (!targetHeading || targetHeading.closest('.wh-journal-details')) return;
-
-    const nextEl = targetHeading.nextElementSibling;
-    if (!nextEl) return;
-
-    const details = document.createElement('details');
-    details.className = 'wh-journal-details';
-
-    const summary = document.createElement('summary');
-    summary.className = 'wh-journal-summary';
-    const titleText = targetHeading.textContent.trim();
-    summary.innerHTML =
-      `<span><span class="wh-journal-chevron">▶</span>${titleText}</span>` +
-      `<span class="wh-journal-hint">Развернуть</span>`;
-
-    details.addEventListener('toggle', () => {
-      const hint = summary.querySelector('.wh-journal-hint');
-      if (hint) hint.textContent = details.open ? 'Свернуть' : 'Развернуть';
-    });
-
-    const body = document.createElement('div');
-    body.className = 'wh-journal-body';
-
-    targetHeading.parentNode.insertBefore(details, targetHeading);
-    body.appendChild(nextEl);
-    details.appendChild(summary);
-    details.appendChild(body);
-    targetHeading.remove();
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initCollapsibleJournal);
-  } else {
-    initCollapsibleJournal();
-  }
-})();
-</script>
-
 <!-- ЖИВОЙ ПОИСК ПО ЗАПЧАСТЯМ ВМЕСТО ДЛИННЫХ ВЫПАДАЮЩИХ СПИСКОВ -->
 <style id="part-search-css">
 .ps-wrap {

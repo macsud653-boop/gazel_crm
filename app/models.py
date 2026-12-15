@@ -31,7 +31,11 @@ class Client(Base):
     @property
     def debt_total(self) -> float:
         return round(
-            sum(o.client_total for o in self.orders if o.status == "Ожидает оплаты"),
+            sum(
+                max(0.0, o.client_total - o.advance_total)
+                for o in self.orders
+                if o.status == "Ожидает оплаты"
+            ),
             2,
         )
 
@@ -141,6 +145,7 @@ class Order(Base):
     car = relationship("ClientCar")
     master = relationship("Master", back_populates="orders")
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
+    payments = relationship("OrderPayment", back_populates="order", cascade="all, delete-orphan")
 
     @property
     def work_total(self) -> float:
@@ -179,6 +184,10 @@ class Order(Base):
     def master_salary(self) -> float:
         return round(self.work_total * (self.master_percent or 0.0) / 100.0, 2)
 
+    @property
+    def advance_total(self) -> float:
+        return round(sum((p.amount or 0.0) for p in self.payments), 2)
+
 
 class OrderItem(Base):
     __tablename__ = "order_items"
@@ -197,6 +206,22 @@ class OrderItem(Base):
 
     order = relationship("Order", back_populates="items")
     part = relationship("Part")
+
+
+class OrderPayment(Base):
+    """Авансы / частичные оплаты клиента по заказ-наряду."""
+
+    __tablename__ = "order_payments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    order_id = Column(Integer, ForeignKey("orders.id"), nullable=False)
+    pay_date = Column(Date, default=date.today)
+    amount = Column(Float, nullable=False)
+    account = Column(String, nullable=False)                 # Счёт, на который внесены деньги
+    comment = Column(String, default="")
+    transaction_id = Column(Integer, ForeignKey("transactions.id"), nullable=True)
+
+    order = relationship("Order", back_populates="payments")
 
 
 class Transaction(Base):
