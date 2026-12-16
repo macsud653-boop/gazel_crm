@@ -500,6 +500,7 @@
   ('app', 'C:\\gazel_crm\\app\\__init__.py', 'PYMODULE'),
   ('app.auth', 'C:\\gazel_crm\\app\\auth.py', 'PYMODULE'),
   ('app.database', 'C:\\gazel_crm\\app\\database.py', 'PYMODULE'),
+  ('app.db_sync', 'C:\\gazel_crm\\app\\db_sync.py', 'PYMODULE'),
   ('app.integrations', 'C:\\gazel_crm\\app\\integrations.py', 'PYMODULE'),
   ('app.main', 'C:\\gazel_crm\\app\\main.py', 'PYMODULE'),
   ('app.models', 'C:\\gazel_crm\\app\\models.py', 'PYMODULE'),

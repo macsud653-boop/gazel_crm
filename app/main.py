@@ -20,7 +20,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.updater import check_for_updates, download_and_run_installer, APP_VERSION
+from app.updater import check_for_updates, download_and_run_installer, APP_VERSION, get_last_check
 from app.database import Base, engine, SessionLocal, get_db
 from app import models, auth, sync_ydisk
 
@@ -232,7 +232,7 @@ def sync_order_stock(db: Session, order: models.Order):
     if not linked_items:
         return
 
-    should_deduct = order.status != "Отменен"
+    should_deduct = order.status not in ("Отменен", "Записан")  # Записан — ещё не в работе, склад не трогаем
     already_deducted = bool(order.stock_deducted)
 
     if should_deduct and not already_deducted:
@@ -1547,7 +1547,7 @@ def warehouse_print(request: Request, mode: str = "all", db: Session = Depends(g
 # ==================== ЗАКАЗ-НАРЯДЫ И ПЕЧАТЬ ====================
 
 @app.get("/orders", response_class=HTMLResponse)
-def orders_page(request: Request, status: Optional[str] = None, db: Session = Depends(get_db)):
+def orders_page(request: Request, status: Optional[str] = None, view: Optional[str] = None, db: Session = Depends(get_db)):
     query = (
         db.query(models.Order)
         .options(
@@ -1560,6 +1560,10 @@ def orders_page(request: Request, status: Optional[str] = None, db: Session = De
     )
     if status:
         query = query.filter(models.Order.status == status)
+        view = "list"
+    view = (view or "board").strip().lower()
+    if view not in ("board", "list", "history"):
+        view = "board"
     orders = query.all()
     masters = db.query(models.Master).filter(models.Master.is_active == True).all()
     clients = (
@@ -1619,6 +1623,7 @@ def orders_page(request: Request, status: Optional[str] = None, db: Session = De
             "statuses": models.ORDER_STATUSES,
             "accounts": models.ACCOUNTS,
             "current_status": status,
+            "view": view,
         },
     )
 
@@ -2110,6 +2115,81 @@ def update_order_percent(order_id: int, master_percent: float = Form(...), db: S
         order.master_percent = master_percent
         db.commit()
     return RedirectResponse(url="/orders", status_code=303)
+
+
+@app.get("/orders/{order_id}/card")
+def get_order_card(order_id: int, db: Session = Depends(get_db)):
+    order = (
+        db.query(models.Order)
+        .options(
+            joinedload(models.Order.client),
+            joinedload(models.Order.master),
+            selectinload(models.Order.items),
+            selectinload(models.Order.payments),
+        )
+        .filter(models.Order.id == order_id)
+        .first()
+    )
+    if not order:
+        return {"ok": False, "error": "Заказ-наряд не найден"}
+
+    works = []
+    parts = []
+    for item in order.items:
+        if (item.work_name or "").strip() or (item.work_price or 0.0) > 0:
+            w_qty = item.work_qty if (item.work_qty or 0.0) > 0 else 1.0
+            works.append({
+                "name": item.work_name or "",
+                "qty": w_qty,
+                "price": item.work_price or 0.0,
+            })
+        if (item.part_name or "").strip() or item.part_id:
+            parts.append({
+                "name": item.part_name or "",
+                "qty": item.part_qty if (item.part_qty or 0.0) > 0 else 1.0,
+                "price": item.part_sell_price or 0.0,
+                "is_client": bool(getattr(item, "is_client_part", False)),
+            })
+
+    payments = [
+        {
+            "id": p.id,
+            "pay_date": p.pay_date.strftime("%d.%m.%Y") if p.pay_date else "",
+            "amount": round(p.amount or 0.0, 2),
+            "account": p.account or "",
+            "comment": p.comment or "",
+        }
+        for p in order.payments
+    ]
+
+    return {
+        "ok": True,
+        "order": {
+            "id": order.id,
+            "status": order.status or "",
+            "car_number": order.car_number or "",
+            "car_model": order.car_model or "",
+            "vin": order.vin or "",
+            "mileage": order.mileage or "",
+            "complaint": order.complaint or "",
+            "created_date": order.created_date.strftime("%d.%m.%Y") if order.created_date else "",
+            "paid_date": order.paid_date.strftime("%d.%m.%Y") if order.paid_date else "",
+            "client_name": (order.client.name if order.client else "Без карточки"),
+            "client_type": (order.client.client_type if order.client else ""),
+            "client_phone": (order.client.phone if order.client else ""),
+            "master_name": (order.master.name if order.master else ""),
+            "work_total": order.work_total,
+            "parts_sell_total": order.parts_sell_total,
+            "discount_percent": order.discount_percent or 0.0,
+            "client_total": order.client_total,
+            "advance_total": order.advance_total,
+            "remaining": round((order.client_total or 0.0) - (order.advance_total or 0.0), 2),
+            "payment_account": order.payment_account or "",
+            "works": works,
+            "parts": parts,
+            "payments": payments,
+        },
+    }
 
 
 @app.get("/orders/{order_id}/advances")
@@ -2665,6 +2745,12 @@ def master_payslip(
 @app.get("/api/update/check")
 def api_check_update():
     return check_for_updates()
+
+
+@app.get("/api/update/status")
+def api_update_status():
+    """Кэш последней фоновой проверки обновлений (без запроса в сеть)."""
+    return get_last_check() or {"ok": False, "error": "Проверка ещё не выполнялась"}
 
 
 @app.post("/api/update/install")

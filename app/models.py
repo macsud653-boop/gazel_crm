@@ -3,7 +3,7 @@ from sqlalchemy import Column, Integer, String, Float, Date, Boolean, ForeignKey
 from sqlalchemy.orm import relationship
 from app.database import Base
 
-ORDER_STATUSES = ["В работе", "Ожидает оплаты", "Оплачено", "Отменен"]
+ORDER_STATUSES = ["Записан", "В работе", "Ожидает оплаты", "Оплачено", "Отменен"]
 CLIENT_TYPES = ["Физлицо", "ИП", "Юридическое лицо"]
 PART_CATEGORIES = ["Запчасти", "Масла и жидкости", "Фильтры", "Расходники", "Шины и диски", "Прочее"]
 FOUNDER_ACCOUNTS = ["Личные: А. Дубина", "Личные: А. Зайцев"]
@@ -135,7 +135,7 @@ class Order(Base):
     master_id = Column(Integer, ForeignKey("masters.id"), nullable=False)
     master_percent = Column(Float, default=40.0)
     discount_percent = Column(Float, default=0.0)
-    status = Column(String, default="В работе")
+    status = Column(String, default="Записан")
     payment_account = Column(String, default="Расчетный счет")
     paid_date = Column(Date, nullable=True)
     comment = Column(String, default="")

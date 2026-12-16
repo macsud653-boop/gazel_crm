@@ -1589,7 +1589,7 @@ document.addEventListener("DOMContentLoaded", () => {
   box.innerHTML = `
     <button type="button" class="btn updater-btn" id="crm-update-btn">
       <span>Обновления</span>
-      <span style="opacity:0.7;">v1.5.7</span>
+      <span style="opacity:0.7;">v1.5.8</span>
     </button>
     <div class="updater-status" id="crm-update-status"></div>
   `;
@@ -1604,6 +1604,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const btn = document.getElementById("crm-update-btn");
   const statusEl = document.getElementById("crm-update-status");
   let pendingUrl = null;
+
+  fetch("/api/update/status").then(r => r.json()).then(data => {
+    if (data && data.ok && data.has_update && data.download_url) {
+      pendingUrl = data.download_url;
+      btn.classList.add("has-update");
+      btn.innerHTML = `<span>Установить v${data.latest_version}</span><span>↓</span>`;
+      statusEl.textContent = "Доступна новая версия — нажмите для установки";
+    }
+  }).catch(() => {});
 
   btn.addEventListener("click", async () => {
     if (pendingUrl) {

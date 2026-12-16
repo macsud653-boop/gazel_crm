@@ -120,13 +120,43 @@
     .work-grid-head, .part-grid-head { display: none; }
     .work-row, .part-row { grid-template-columns: 1fr 1fr; }
   }
+
+  .view-switch { display:flex; gap:2px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.10); border-radius:10px; padding:3px; }
+  .view-switch a { padding:5px 14px; border-radius:8px; font-size:13px; text-decoration:none; color:#cbd5e1; white-space:nowrap; }
+  .view-switch a.vs-active { background:rgba(245,158,11,0.16); color:#fbbf24; font-weight:600; }
+  .kanban-board { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; align-items:start; }
+  .kanban-col { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.09); border-radius:14px; padding:10px; min-height:240px; transition:border-color .15s, background .15s; }
+  .kanban-col.drag-over { border-color:rgba(245,158,11,0.7); background:rgba(245,158,11,0.08); }
+  .kanban-col-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:14px; }
+  .kanban-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .kanban-count { margin-left:auto; font-size:12px; color:#94a3b8; background:rgba(255,255,255,0.07); border-radius:8px; padding:1px 8px; }
+  .kanban-cards { display:flex; flex-direction:column; gap:8px; }
+  .kanban-card { background:rgba(13,20,34,0.85); border:1px solid rgba(255,255,255,0.10); border-radius:12px; padding:10px 12px; cursor:pointer; }
+  .kanban-card:hover { border-color:rgba(245,158,11,0.55); }
+  .kanban-card.dragging { opacity:0.5; }
+  .kanban-card-top { display:flex; justify-content:space-between; font-size:11px; color:#94a3b8; }
+  .kanban-card-car { margin:3px 0 2px; font-size:13.5px; }
+  .kanban-card-client { font-size:12.5px; color:#cbd5e1; }
+  .kanban-card-sum { margin-top:5px; font-size:13.5px; }
+  .kanban-adv { display:block; font-size:11px; color:#fbbf24; }
+  .kanban-card-btns { display:flex; gap:4px; margin-top:8px; flex-wrap:wrap; }
+  .kanban-hint { margin-top:12px; font-size:12px; }
+  .ocard-line { display:flex; justify-content:space-between; gap:10px; padding:5px 0; border-bottom:1px dashed rgba(255,255,255,0.08); font-size:13px; }
+  @media (max-width: 1100px) { .kanban-board { grid-template-columns:1fr; } }
 </style>
 
 <div class="header">
   <h1>Заказ-наряды</h1>
-  <button class="btn btn-primary" onclick="openNewOrderForm()">
-    + Добавить заказ-наряд
-  </button>
+  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    <div class="view-switch">
+      <a href="/orders" class="{% if view != 'list' and view != 'history' %}vs-active{% endif %}">📋 Доска</a>
+      <a href="/orders?view=list" class="{% if view == 'list' %}vs-active{% endif %}">☰ Список</a>
+      <a href="/orders?view=history" class="{% if view == 'history' %}vs-active{% endif %}">🗄 История</a>
+    </div>
+    <button class="btn btn-primary" onclick="openNewOrderForm()">
+      + Добавить заказ-наряд
+    </button>
+  </div>
 </div>
 
 <div id="new-order-card" class="card" style="display: none;">
@@ -345,8 +375,59 @@
 <!-- Отдельная скрытая форма для удаления заказа (чтобы не вкладывать form в form) -->
 <form method="post" action="" id="delete-order-form" style="display:none;"></form>
 
+{% if view != 'list' and view != 'history' %}
+<div class="kanban-board">
+  {% for st, title, col in [('Записан', 'Запись на ремонт', '#93c5fd'), ('В работе', 'В работе', '#fbbf24'), ('Ожидает оплаты', 'Ожидает оплаты', '#f87171')] %}
+  <div class="kanban-col" data-status="{{ st }}" ondragover="kanbanDragOver(event)" ondragleave="kanbanDragLeave(event)" ondrop="kanbanDrop(event, '{{ st }}')">
+    <div class="kanban-col-head">
+      <span class="kanban-dot" style="background:{{ col }};"></span>
+      <strong>{{ title }}</strong>
+      <span class="kanban-count">{{ orders|selectattr('status', 'equalto', st)|list|length }}</span>
+    </div>
+    <div class="kanban-cards">
+      {% for o in orders if o.status == st %}
+      <div class="kanban-card" draggable="true" data-order-id="{{ o.id }}" ondragstart="kanbanDragStart(event)" ondragend="kanbanDragEnd(event)" onclick="openOrderCard({{ o.id }})">
+        <div class="kanban-card-top">
+          <span>ЗН-{{ o.id }}</span>
+          <span>{{ o.created_date.strftime('%d.%m.%Y') if o.created_date else '—' }}</span>
+        </div>
+        <div class="kanban-card-car">
+          <strong>{{ o.car_number }}</strong>{% if o.car_model %} <span class="text-muted" style="font-size:11.5px;">{{ o.car_model }}</span>{% endif %}
+        </div>
+        <div class="kanban-card-client">{{ o.client.name if o.client else 'Без карточки' }}{% if o.master %} · 👤 {{ o.master.name }}{% endif %}</div>
+        <div class="kanban-card-sum">
+          <strong>{{ o.client_total|rub }}</strong>
+          {% if o.advance_total and o.advance_total > 0 %}
+          <span class="kanban-adv">аванс {{ o.advance_total|rub }}{% if o.status != 'Оплачено' %} · осталось {{ (o.client_total - o.advance_total)|rub }}{% endif %}</span>
+          {% endif %}
+        </div>
+        <div class="kanban-card-btns" onclick="event.stopPropagation();">
+          {% if request.state.user and request.state.user.role == 'admin' %}
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:2px 7px; font-size:12px;" onclick="openEditOrder({{ o.id }})" title="Редактировать заказ-наряд">✏</button>
+          {% endif %}
+          {% if request.state.user and request.state.user.role == 'admin' and o.status not in ('Оплачено', 'Отменен') %}
+          <button type="button" class="btn btn-amber btn-sm" style="padding:2px 7px; font-size:12px;" onclick="openAdvanceModal({{ o.id }})" title="Внести аванс клиента">₽ Аванс</button>
+          {% endif %}
+          {% if o.status == 'Записан' %}
+          <button type="button" class="btn btn-primary btn-sm" style="padding:2px 7px; font-size:12px;" onclick="kanbanSetStatus(event, {{ o.id }}, 'В работе')" title="Взять в работу">→ В работу</button>
+          {% elif o.status == 'В работе' %}
+          <button type="button" class="btn btn-primary btn-sm" style="padding:2px 7px; font-size:12px;" onclick="kanbanSetStatus(event, {{ o.id }}, 'Ожидает оплаты')" title="Работы завершены, ожидает оплаты">→ К оплате</button>
+          {% elif o.status == 'Ожидает оплаты' %}
+          <button type="button" class="btn btn-primary btn-sm" style="padding:2px 7px; font-size:12px;" onclick="kanbanSetStatus(event, {{ o.id }}, 'Оплачено')" title="Отметить оплаченным — уйдёт в историю">✓ Оплачено</button>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<div class="kanban-hint text-muted">Перетаскивай карточки между колонками или пользуйся кнопками на карточке. Клик по карточке открывает её. «✓ Оплачено» переносит заказ-наряд в историю.</div>
+{% endif %}
+
+{% if view == 'list' %}
 <div class="filters">
-  <a href="/orders" class="filter-pill {% if not current_status %}active{% endif %}">Все</a>
+  <a href="/orders?view=list" class="filter-pill {% if not current_status %}active{% endif %}">Все</a>
   {% for st in statuses %}
   <a href="/orders?status={{ st }}" class="filter-pill {% if current_status == st %}active{% endif %}">{{ st }}</a>
   {% endfor %}
@@ -416,6 +497,8 @@
         <td class="nowrap-cell">
           {% if o.status == 'Оплачено' %}
           <span class="badge badge-paid">Оплачено</span>
+          {% elif o.status == 'Записан' %}
+          <span class="badge" style="background:rgba(147,197,253,0.14); color:#93c5fd;">Записан</span>
           {% elif o.status == 'Ожидает оплаты' %}
           <span class="badge badge-wait">Ожидает оплаты</span>
           {% elif o.status == 'Отменен' %}
@@ -456,7 +539,7 @@
             <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="openMailOrderModal({{ o.id }})" title="Отправить клиенту на почту (PDF) / Яндекс Диск">✉</button>
             <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px;" onclick="servicePrintOrder({{ o.id }})" title="Отправить заказ-наряд на принтер в сервисе">🖨 Сервис</button>
             {% if request.state.user and request.state.user.role == 'admin' and o.status not in ('Оплачено', 'Отменен') %}
-            <button type="button" class="btn btn-amber btn-sm" style="padding:4px 8px;" onclick="openAdvanceModal({{ o.id }})" title="Внести аванс клиента по заказ-наряду">₽</button>
+            <button type="button" class="btn btn-amber btn-sm" style="padding:4px 8px;" onclick="openAdvanceModal({{ o.id }})" title="Внести аванс клиента по заказ-наряду">₽ Аванс</button>
             {% endif %}
           </div>
         </td>
@@ -467,6 +550,62 @@
     </tbody>
   </table>
 </div>
+{% endif %}
+
+{% if view == 'history' %}
+<div class="filters" style="margin-bottom:12px; align-items:center;">
+  <select id="history-month-filter" onchange="filterHistory()" style="padding:6px 10px; border-radius:8px; background:rgba(255,255,255,0.06); color:#e2e8f0; border:1px solid rgba(255,255,255,0.12); font-size:13px;"></select>
+  <input type="text" id="history-search" oninput="filterHistory()" placeholder="Поиск: клиент, номер, ЗН" style="padding:6px 10px; border-radius:8px; background:rgba(255,255,255,0.06); color:#e2e8f0; border:1px solid rgba(255,255,255,0.12); font-size:13px; min-width:220px;">
+</div>
+<div class="card" style="padding: 0; overflow-x: auto;">
+  <table>
+    <thead>
+      <tr>
+        <th>ЗН</th>
+        <th>Клиент</th>
+        <th>Авто</th>
+        <th>Мастер</th>
+        <th>Сумма</th>
+        <th>Счёт</th>
+        <th>Закрыт</th>
+        <th>Действие</th>
+      </tr>
+    </thead>
+    <tbody id="history-tbody">
+      {% for o in orders if o.status in ('Оплачено', 'Отменен') %}
+      <tr class="history-row" data-month="{% if o.paid_date %}{{ o.paid_date.strftime('%Y-%m') }}{% elif o.created_date %}{{ o.created_date.strftime('%Y-%m') }}{% else %}none{% endif %}" data-search="{{ (o.id ~ ' ' ~ (o.client.name if o.client else '') ~ ' ' ~ o.car_number ~ ' ' ~ (o.car_model or ''))|lower }}">
+        <td>
+          <div class="text-muted">ЗН-{{ o.id }}</div>
+          {% if o.status == 'Оплачено' %}<span class="badge badge-paid">Оплачено</span>{% else %}<span class="badge" style="opacity:0.65;">Отменён</span>{% endif %}
+        </td>
+        <td>
+          {% if o.client %}
+          <div><strong>{{ o.client.name }}</strong></div>
+          {% else %}<span class="text-muted">Без карточки</span>{% endif %}
+        </td>
+        <td class="nowrap-cell"><strong>{{ o.car_number }}</strong></td>
+        <td class="nowrap-cell">{{ o.master.name if o.master else '—' }}</td>
+        <td class="nowrap-cell">
+          <strong>{{ o.client_total|rub }}</strong>
+          {% if o.advance_total and o.advance_total > 0 %}<div style="font-size:11px; color:#fbbf24;">аванс {{ o.advance_total|rub }}</div>{% endif %}
+        </td>
+        <td class="nowrap-cell">{{ o.payment_account }}</td>
+        <td class="nowrap-cell">{% if o.paid_date %}{{ o.paid_date.strftime('%d.%m.%Y') }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+        <td class="nowrap-cell" style="white-space:nowrap;">
+          <button type="button" class="btn btn-primary btn-sm" style="padding:4px 9px;" onclick="openOrderCard({{ o.id }})" title="Карточка заказ-наряда">Карточка</button>
+          <a href="/orders/{{ o.id }}/print/order" target="_blank" class="btn btn-secondary btn-sm" style="padding:4px 8px;" title="Печать Заказ-наряда">🖨</a>
+          {% if request.state.user and request.state.user.role == 'admin' %}
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 9px;" onclick="openEditOrder({{ o.id }})" title="Редактировать">✏</button>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" style="text-align:center; color:var(--muted); padding:28px;">История пока пуста — как только отметишь ЗН «Оплачено», он появится здесь.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 
 <script>
 const CLIENTS_DATA = {{ clients_data | tojson }};
@@ -886,6 +1025,7 @@ function openNewOrderForm() {
   document.getElementById('parts-container').innerHTML = '';
   addWorkRow();
   addPartRow('warehouse');
+  orderFormDirty = false;
 
   const card = document.getElementById('new-order-card');
   card.style.display = 'block';
@@ -962,6 +1102,7 @@ async function openEditOrder(orderId) {
     }
 
     recalcOrderTotals();
+    orderFormDirty = false;
     const card = document.getElementById('new-order-card');
     card.style.display = 'block';
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -970,10 +1111,72 @@ async function openEditOrder(orderId) {
   }
 }
 
-function closeOrderForm() {
-  editingOrderId = null;
-  document.getElementById('new-order-card').style.display = 'none';
+let orderFormDirty = false;
+let orderFormSaving = false;
+
+function orderFormHasContent() {
+  const form = document.getElementById('order-main-form');
+  if (!form) return false;
+  const fd = new FormData(form);
+  for (const [k, v] of fd.entries()) {
+    const val = (v || '').toString().trim();
+    if (!val) continue;
+    if (['status', 'payment_account', 'master_percent', 'discount_percent', 'master_id', 'part_source'].indexOf(k) !== -1) continue;
+    if (k === 'part_qty' || k === 'part_buy_price' || k === 'part_sell_price') {
+      if (parseFloat(val) > 0) return true;
+      continue;
+    }
+    return true;
+  }
+  return false;
 }
+
+async function saveOrderFormSilently() {
+  const form = document.getElementById('order-main-form');
+  orderFormSaving = true;
+  try {
+    const fd = new FormData(form);
+    const res = await fetch(form.action, { method: 'POST', body: fd });
+    if (res.ok) { location.reload(); return true; }
+    alert('Не удалось сохранить заказ-наряд');
+    return false;
+  } catch (e) {
+    alert('Ошибка соединения при сохранении');
+    return false;
+  } finally {
+    orderFormSaving = false;
+  }
+}
+
+async function closeOrderForm() {
+  if (orderFormSaving) return;
+  const card = document.getElementById('new-order-card');
+  if (editingOrderId) {
+    if (orderFormDirty) {
+      if (!confirm('Сохранить изменения по ЗН-' + editingOrderId + '?')) {
+        editingOrderId = null;
+        orderFormDirty = false;
+        if (card) card.style.display = 'none';
+        return;
+      }
+      await saveOrderFormSilently();
+    } else {
+      editingOrderId = null;
+      if (card) card.style.display = 'none';
+    }
+  } else {
+    if (orderFormHasContent()) {
+      await saveOrderFormSilently();
+      return;
+    }
+    if (card) card.style.display = 'none';
+    editingOrderId = null;
+    orderFormDirty = false;
+  }
+}
+
+document.getElementById('order-main-form').addEventListener('input', () => { orderFormDirty = true; });
+document.getElementById('order-main-form').addEventListener('change', () => { orderFormDirty = true; });
 
 function deleteCurrentOrder() {
   if (!editingOrderId) return;
@@ -1222,6 +1425,299 @@ async function uploadOrderDocsToYdisk() {
     </div>
   </div>
 </div>
+
+<!-- Карточка заказ-наряда (канбан / история) -->
+<div id="order-card-modal" style="display:none; position:fixed; inset:0; z-index:9980; background:rgba(3,7,14,0.78); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:100%; max-width:760px; margin:0; max-height:92vh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <h3 id="ocard-title" style="margin:0;">Карточка заказ-наряда</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeOrderCard()">×</button>
+    </div>
+    <div id="ocard-status" style="margin-bottom:12px;"></div>
+    <div id="ocard-info"></div>
+    <div id="ocard-items"></div>
+    <div id="ocard-summary" style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.10);"></div>
+    <div id="ocard-payments" style="margin-top:10px;"></div>
+    <div id="ocard-actions" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.09);"></div>
+  </div>
+</div>
+
+<script id="order-card-js">
+const ORDERS_VIEW = '{{ view }}';
+const IS_ADMIN = {% if request.state.user and request.state.user.role == 'admin' %}true{% else %}false{% endif %};
+
+function ocardEscape(s) {
+  return (s || '').toString().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function ocardBadge(status) {
+  const map = {
+    'Записан': '<span class="badge" style="background:rgba(147,197,253,0.14); color:#93c5fd;">Записан</span>',
+    'В работе': '<span class="badge badge-work">В работе</span>',
+    'Ожидает оплаты': '<span class="badge badge-wait">Ожидает оплаты</span>',
+    'Оплачено': '<span class="badge badge-paid">Оплачено</span>',
+    'Отменен': '<span class="badge" style="opacity:0.65;">Отменён</span>'
+  };
+  return map[status] || '<span class="badge">' + ocardEscape(status) + '</span>';
+}
+
+async function openOrderCard(orderId) {
+  const modal = document.getElementById('order-card-modal');
+  ['ocard-title', 'ocard-status', 'ocard-info', 'ocard-items', 'ocard-summary', 'ocard-payments', 'ocard-actions'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (id === 'ocard-title') el.textContent = 'Загрузка...'; else el.innerHTML = '';
+  });
+  modal.style.display = 'flex';
+  try {
+    const res = await fetch('/orders/' + orderId + '/card');
+    const data = await res.json();
+    if (!data.ok) {
+      document.getElementById('ocard-title').textContent = 'Ошибка';
+      document.getElementById('ocard-status').innerHTML = '<span style="color:#fca5a5;">' + ocardEscape(data.error || 'Не удалось загрузить заказ-наряд') + '</span>';
+      return;
+    }
+    const o = data.order;
+    const rub = advFmtRub;
+    document.getElementById('ocard-title').textContent = 'ЗН-' + o.id + ' · ' + (o.car_number || '—');
+    let st = ocardBadge(o.status);
+    st += '<span class="text-muted" style="margin-left:8px;">от ' + ocardEscape(o.created_date || '—') + (o.master_name ? ' · 👤 ' + ocardEscape(o.master_name) : '') + (o.status === 'Оплачено' && o.paid_date ? ' · оплачен ' + ocardEscape(o.paid_date) : '') + '</span>';
+    document.getElementById('ocard-status').innerHTML = st;
+
+    let info = '<div class="ocard-line"><span class="text-muted">Клиент</span><span>' + ocardEscape(o.client_name) + (o.client_type ? ' · ' + ocardEscape(o.client_type) : '') + '</span></div>';
+    if (o.client_phone) info += '<div class="ocard-line"><span class="text-muted">Телефон</span><span>' + ocardEscape(o.client_phone) + '</span></div>';
+    info += '<div class="ocard-line"><span class="text-muted">Авто</span><span>' + ocardEscape(o.car_number) + (o.car_model ? ' · ' + ocardEscape(o.car_model) : '') + (o.vin ? ' · VIN ' + ocardEscape(o.vin) : '') + '</span></div>';
+    if (o.mileage) info += '<div class="ocard-line"><span class="text-muted">Пробег</span><span>' + ocardEscape(o.mileage) + '</span></div>';
+    if (o.complaint) info += '<div class="ocard-line"><span class="text-muted">Жалоба</span><span>' + ocardEscape(o.complaint) + '</span></div>';
+    document.getElementById('ocard-info').innerHTML = info;
+
+    let items = '';
+    if (o.works.length) {
+      items += '<div class="text-muted" style="margin:10px 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.4px;">Работы</div>';
+      o.works.forEach(function (w) {
+        const sum = Math.round((w.qty || 1) * (w.price || 0) * 100) / 100;
+        items += '<div class="ocard-line"><span>' + ocardEscape(w.name) + (w.qty && w.qty != 1 ? ' <span class="text-muted">× ' + w.qty + '</span>' : '') + '</span><span>' + rub(sum) + '</span></div>';
+      });
+    }
+    if (o.parts.length) {
+      items += '<div class="text-muted" style="margin:10px 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.4px;">Запчасти</div>';
+      o.parts.forEach(function (p) {
+        const sum = Math.round((p.qty || 1) * (p.price || 0) * 100) / 100;
+        const tag = p.is_client ? ' <span style="color:#7dd3fc; font-size:11px;">(клиент)</span>' : '';
+        items += '<div class="ocard-line"><span>' + ocardEscape(p.name) + (p.qty && p.qty != 1 ? ' <span class="text-muted">× ' + p.qty + '</span>' : '') + tag + '</span><span>' + rub(sum) + '</span></div>';
+      });
+    }
+    if (!items) items = '<div class="text-muted" style="padding:8px 0;">Состав работ не заполнен.</div>';
+    document.getElementById('ocard-items').innerHTML = items;
+
+    let sum = '<div class="ocard-line"><span class="text-muted">Работы</span><span>' + rub(o.work_total) + '</span></div>';
+    sum += '<div class="ocard-line"><span class="text-muted">Запчасти</span><span>' + rub(o.parts_sell_total) + '</span></div>';
+    if (o.discount_percent > 0) sum += '<div class="ocard-line"><span class="text-muted">Скидка</span><span>-' + o.discount_percent + '%</span></div>';
+    sum += '<div class="ocard-line" style="border-bottom:none; font-size:15px;"><span><strong>Итого</strong></span><span><strong>' + rub(o.client_total) + '</strong></span></div>';
+    if (o.advance_total > 0) {
+      sum += '<div class="ocard-line" style="border-bottom:none;"><span class="text-muted">Внесено (авансы)</span><span style="color:#fbbf24;">' + rub(o.advance_total) + '</span></div>';
+      sum += '<div class="ocard-line" style="border-bottom:none;"><span class="text-muted">Осталось оплатить</span><span>' + rub(o.remaining) + '</span></div>';
+    }
+    document.getElementById('ocard-summary').innerHTML = sum;
+
+    if (o.payments.length) {
+      let pays = '<div class="text-muted" style="margin:6px 0 4px; font-size:12px;">Авансы:</div>';
+      o.payments.forEach(function (p) {
+        pays += '<div class="ocard-line" style="border-bottom:none; padding:3px 0;"><span class="text-muted" style="font-size:12px;">' + ocardEscape(p.pay_date) + ' · ' + ocardEscape(p.account) + (p.comment ? ' · ' + ocardEscape(p.comment) : '') + '</span><span style="font-size:12.5px;">' + rub(p.amount) + '</span></div>';
+      });
+      document.getElementById('ocard-payments').innerHTML = pays;
+    }
+
+    const acts = [];
+    acts.push('<button type="button" class="btn btn-primary btn-sm" onclick="closeOrderCard(); openMailOrderModal(' + o.id + ')" title="Отправить клиенту письмо с документами (PDF)">✉ Письмо клиенту</button>');
+    acts.push('<a href="/orders/' + o.id + '/print/order" target="_blank" class="btn btn-secondary btn-sm" title="Открыть печатный бланк заказ-наряда">🖨 ЗН</a>');
+    acts.push('<a href="/orders/' + o.id + '/print/upd" target="_blank" class="btn btn-secondary btn-sm" title="УПД (Статус 2)">УПД</a>');
+    acts.push('<a href="/orders/' + o.id + '/act" target="_blank" class="btn btn-secondary btn-sm" title="Акт выполненных работ">Акт</a>');
+    acts.push('<button type="button" class="btn btn-secondary btn-sm" onclick="servicePrintOrder(' + o.id + ')" title="Отправить на принтер в сервисе">🖨 Сервис</button>');
+    if (IS_ADMIN && o.status !== 'Оплачено' && o.status !== 'Отменен') {
+      acts.push('<button type="button" class="btn btn-amber btn-sm" onclick="closeOrderCard(); openAdvanceModal(' + o.id + ')" title="Внести аванс клиента">₽ Аванс</button>');
+      acts.push('<button type="button" class="btn btn-primary btn-sm" onclick="markOrderPaid(' + o.id + ')" title="Оплата получена — ЗН уйдёт в историю">✓ Отметить оплачено</button>');
+      acts.push('<button type="button" class="btn btn-secondary btn-sm" onclick="openEditOrder(' + o.id + '); closeOrderCard();" title="Редактировать заказ-наряд">✏ Редактировать</button>');
+      if (o.status === 'Записан') {
+        acts.push('<button type="button" class="btn btn-secondary btn-sm" onclick="setOrderStatusFromCard(' + o.id + ', \'В работе\')">→ В работу</button>');
+      }
+      if (o.status === 'В работе') {
+        acts.push('<button type="button" class="btn btn-secondary btn-sm" onclick="setOrderStatusFromCard(' + o.id + ', \'Ожидает оплаты\')">→ Ожидает оплаты</button>');
+      }
+      acts.push('<button type="button" class="btn btn-danger btn-sm" onclick="setOrderStatusFromCard(' + o.id + ', \'Отменен\')" title="Отменить заказ-наряд">Отменить</button>');
+    } else if (IS_ADMIN) {
+      acts.push('<button type="button" class="btn btn-secondary btn-sm" onclick="openEditOrder(' + o.id + '); closeOrderCard();" title="Редактировать заказ-наряд">✏ Редактировать</button>');
+    }
+    document.getElementById('ocard-actions').innerHTML = acts.join('');
+  } catch (e) {
+    document.getElementById('ocard-title').textContent = 'Ошибка';
+    document.getElementById('ocard-status').innerHTML = '<span style="color:#fca5a5;">Ошибка соединения</span>';
+  }
+}
+
+function closeOrderCard() {
+  document.getElementById('order-card-modal').style.display = 'none';
+}
+
+async function markOrderPaid(orderId) {
+  if (!confirm('Отметить ЗН-' + orderId + ' как оплаченный? Он уйдёт в историю.')) return;
+  try {
+    const res = await fetch('/api/orders/' + orderId + '/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'Оплачено' })
+    });
+    const data = await res.json();
+    if (!data.ok) { alert(data.error || 'Не удалось изменить статус'); return; }
+    closeOrderCard();
+    if (ORDERS_VIEW === 'board') {
+      const cardEl = document.querySelector('.kanban-card[data-order-id="' + orderId + '"]');
+      if (cardEl) cardEl.remove();
+      updateKanbanCounts();
+      if (typeof showToast === 'function') showToast('ЗН-' + orderId + ' закрыт и перенесён в историю');
+    } else {
+      location.reload();
+    }
+  } catch (e) {
+    alert('Ошибка соединения');
+  }
+}
+
+async function setOrderStatusFromCard(orderId, status) {
+  if (status === 'Отменен' && !confirm('Отменить ЗН-' + orderId + '? Списанные со склада запчасти вернутся на склад.')) return;
+  try {
+    const res = await fetch('/api/orders/' + orderId + '/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: status })
+    });
+    const data = await res.json();
+    if (!data.ok) { alert(data.error || 'Не удалось изменить статус'); return; }
+    closeOrderCard();
+    if (ORDERS_VIEW === 'board') {
+      const cardEl = document.querySelector('.kanban-card[data-order-id="' + orderId + '"]');
+      const colEl = document.querySelector('.kanban-col[data-status="' + status + '"] .kanban-cards');
+      if (cardEl && colEl) colEl.appendChild(cardEl);
+      updateKanbanCounts();
+    } else {
+      location.reload();
+    }
+  } catch (e) {
+    alert('Ошибка соединения');
+  }
+}
+
+/* ===== Канбан: перетаскивание ===== */
+let kanbanDraggedId = null;
+
+function kanbanDragStart(e) {
+  kanbanDraggedId = parseInt(e.currentTarget.dataset.orderId, 10);
+  e.currentTarget.classList.add('dragging');
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', String(kanbanDraggedId)); } catch (err) {}
+  }
+}
+
+function kanbanDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+}
+
+function kanbanDragOver(e) {
+  if (!kanbanDraggedId) return;
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  e.currentTarget.classList.add('drag-over');
+}
+
+function kanbanDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over');
+}
+
+async function kanbanDrop(e, status) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  const id = kanbanDraggedId;
+  kanbanDraggedId = null;
+  if (!id) return;
+  await moveOrderCard(id, status);
+}
+
+async function moveOrderCard(orderId, status) {
+  try {
+    const res = await fetch('/api/orders/' + orderId + '/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: status })
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      if (typeof showToast === 'function') showToast(data.error || 'Не удалось изменить статус', true);
+      updateKanbanCounts();
+      return;
+    }
+    const cardEl = document.querySelector('.kanban-card[data-order-id="' + orderId + '"]');
+    if (status === 'Оплачено') {
+      if (cardEl) cardEl.remove();
+      if (typeof showToast === 'function') showToast('ЗН-' + orderId + ' закрыт и перенесён в историю');
+    } else {
+      const colEl = document.querySelector('.kanban-col[data-status="' + status + '"] .kanban-cards');
+      if (cardEl && colEl) colEl.appendChild(cardEl);
+    }
+    updateKanbanCounts();
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Ошибка соединения', true);
+    updateKanbanCounts();
+  }
+}
+
+function updateKanbanCounts() {
+  document.querySelectorAll('.kanban-col').forEach(function (colEl) {
+    const cards = colEl.querySelectorAll('.kanban-card').length;
+    const cnt = colEl.querySelector('.kanban-count');
+    if (cnt) cnt.textContent = cards;
+  });
+}
+
+function kanbanSetStatus(e, orderId, status) {
+  e.stopPropagation();
+  moveOrderCard(orderId, status);
+}
+
+/* ===== История: фильтр по месяцу и поиск ===== */
+const HISTORY_MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+let historyMonthsReady = false;
+
+function filterHistory() {
+  const rows = document.querySelectorAll('.history-row');
+  if (!rows.length) return;
+  const sel = document.getElementById('history-month-filter');
+  if (!historyMonthsReady) {
+    const months = [];
+    rows.forEach(function (r) {
+      const mv = r.dataset.month || 'none';
+      if (months.indexOf(mv) === -1) months.push(mv);
+    });
+    months.sort();
+    months.reverse();
+    let opts = '<option value="all">Все месяцы</option>';
+    months.forEach(function (mv) {
+      if (mv === 'none' || mv.length < 7) { opts += '<option value="none">Без даты</option>'; return; }
+      const parts = mv.split('-');
+      const label = HISTORY_MONTHS[parseInt(parts[1], 10) - 1] + ' ' + parts[0];
+      opts += '<option value="' + mv + '">' + label + '</option>';
+    });
+    sel.innerHTML = opts;
+    historyMonthsReady = true;
+  }
+  const month = sel.value || 'all';
+  const q = (document.getElementById('history-search').value || '').toLowerCase().trim();
+  rows.forEach(function (r) {
+    const okMonth = (month === 'all') || ((r.dataset.month || 'none') === month);
+    const okText = !q || (r.dataset.search || '').indexOf(q) !== -1;
+    r.style.display = (okMonth && okText) ? '' : 'none';
+  });
+}
+</script>
 
 <script id="advance-modal-js">
 let currentAdvOrderId = null;

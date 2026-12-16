@@ -3,10 +3,12 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 
-APP_VERSION = "1.5.7"
+APP_VERSION = "1.5.8"
 GITHUB_REPO = "macsud653-boop/GITHUB_REPO_GAZEL"
 
 WEB_HEADERS = {
@@ -117,3 +119,33 @@ def download_and_run_installer(download_url: str) -> dict:
         os._exit(0)
     except Exception as e:
         return {"ok": False, "error": f"Ошибка скачивания: {e}"}
+
+
+# ===== Фоновая авто-проверка обновлений (плашка в сайдбаре) =====
+LAST_CHECK: dict = {}
+
+def get_last_check() -> dict:
+    """Кэш последней фоновой проверки (для /api/update/status, без запроса в сеть)."""
+    return dict(LAST_CHECK)
+
+def _run_scheduled_check():
+    try:
+        result = check_for_updates()
+    except Exception as e:
+        result = {"ok": False, "error": f"Ошибка фоновой проверки: {e}"}
+    LAST_CHECK.clear()
+    LAST_CHECK.update(result)
+    if result.get("has_update"):
+        print(f"[updater] Доступно обновление: v{result.get('latest_version')}")
+
+def start_auto_check(interval_hours: float = 6.0):
+    """Проверка обновлений при старте CRM и далее каждые interval_hours часов (daemon-поток)."""
+    def _loop():
+        _run_scheduled_check()
+        interval = max(0.5, float(interval_hours)) * 3600.0
+        while True:
+            time.sleep(interval)
+            _run_scheduled_check()
+    t = threading.Thread(target=_loop, daemon=True, name="updater-auto-check")
+    t.start()
+    return t

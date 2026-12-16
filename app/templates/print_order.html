@@ -99,7 +99,7 @@
       {% endif %}
     </table>
 
-    <h3>Выполненные работы и установленные запчасти</h3>
+    <h3>Выполненные работы</h3>
     <table class="items">
       <thead>
         <tr>
@@ -111,23 +111,54 @@
         </tr>
       </thead>
       <tbody>
-        {% set ns = namespace(idx=1) %}
+        {% set ws = namespace(idx=1) %}
         {% for item in order.items %}
           {% if item.work_name %}
           {% set wqty = item.work_qty or 1.0 %}
           <tr>
-            <td class="center">{{ ns.idx }}</td>
+            <td class="center">{{ ws.idx }}</td>
             <td>{{ item.work_name }}</td>
             <td class="center">{{ wqty|qty }}</td>
             <td class="num">{{ item.work_price|num }}</td>
             <td class="num">{{ (item.work_price * wqty)|num }}</td>
           </tr>
-          {% set ns.idx = ns.idx + 1 %}
+          {% set ws.idx = ws.idx + 1 %}
           {% endif %}
+        {% endfor %}
+        {% if ws.idx == 1 %}
+        <tr><td colspan="5" class="center">Работы не указаны</td></tr>
+        {% endif %}
+        {% if order.discount_percent > 0 %}
+        <tr>
+          <td colspan="4" class="num">Скидка на работы ({{ order.discount_percent|int }}%):</td>
+          <td class="num">-{{ (order.work_total * order.discount_percent / 100.0)|num }}</td>
+        </tr>
+        {% endif %}
+        <tr>
+          <td colspan="4" class="num"><strong>Итого по работам:</strong></td>
+          <td class="num"><strong>{{ (order.client_total - order.parts_sell_total)|num }}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>Установленные запчасти</h3>
+    <table class="items">
+      <thead>
+        <tr>
+          <th style="width:36px;">№</th>
+          <th>Наименование</th>
+          <th style="width:55px;">Кол-во</th>
+          <th style="width:95px;">Цена</th>
+          <th style="width:95px;">Сумма</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% set ps = namespace(idx=1) %}
+        {% for item in order.items %}
           {% if item.part_name %}
           {% set pqty = item.part_qty or 1.0 %}
           <tr>
-            <td class="center">{{ ns.idx }}</td>
+            <td class="center">{{ ps.idx }}</td>
             <td>
               {{ item.part_name }}
               {% if item.is_client_part %}
@@ -140,18 +171,15 @@
             <td class="num">{{ (0.0 if item.is_client_part else item.part_sell_price)|num }}</td>
             <td class="num">{{ (0.0 if item.is_client_part else (item.part_sell_price * pqty))|num }}</td>
           </tr>
-          {% set ns.idx = ns.idx + 1 %}
+          {% set ps.idx = ps.idx + 1 %}
           {% endif %}
         {% endfor %}
-        {% if order.discount_percent > 0 %}
-        <tr>
-          <td colspan="4" class="num">Скидка на работы ({{ order.discount_percent|int }}%):</td>
-          <td class="num">-{{ (order.work_total * order.discount_percent / 100.0)|num }}</td>
-        </tr>
+        {% if ps.idx == 1 %}
+        <tr><td colspan="5" class="center">Запчасти не указаны</td></tr>
         {% endif %}
         <tr>
-          <td colspan="4" class="num"><strong>Итого:</strong></td>
-          <td class="num"><strong>{{ order.client_total|num }}</strong></td>
+          <td colspan="4" class="num"><strong>Итого по запчастям:</strong></td>
+          <td class="num"><strong>{{ order.parts_sell_total|num }}</strong></td>
         </tr>
       </tbody>
     </table>

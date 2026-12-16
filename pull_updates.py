@@ -16,7 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = ROOT / "sync_config.json"
 API = "https://cloud-api.yandex.net/v1/disk/resources"
-REMOTE_ROOT = "disk:/gazel_crm"
+REMOTE_ROOT = "/gazel_crm"
+REMOTE_ROOT_ALT = "disk:/gazel_crm"
 
 ALLOWED_ROOT_FILES = {
     "desktop.py",
@@ -25,6 +26,8 @@ ALLOWED_ROOT_FILES = {
     "release.bat",
     "dev_start.bat",
     "build_release_v156.py",
+  "enable_autostart.bat",
+  "setup_gh.bat",
 }
 SKIP_DIRS = {
     "venv", "dist", "build", ".git", "installer", "__pycache__",
@@ -103,16 +106,34 @@ def _allow_file(parts, name):
     return False
 
 
+def _error_body(e):
+    try:
+        data = json.loads(e.read().decode("utf-8", "ignore"))
+        return data.get("message") or data.get("description") or ""
+    except Exception:
+        return ""
+
+
 def collect_remote(token, path=REMOTE_ROOT, rel=""):
-    """Рекурсивный список файлов с Диска: [(относительный путь, md5)]."""
+    """Рекурсивный список файлов с Диска: [(относительный путь, md5)] или None при ошибке."""
     files = []
     try:
         items = list_dir(token, path)
     except urllib.error.HTTPError as e:
         if e.code == 404 and not rel:
-            print(f"[ОШИБКА] На Диске нет {REMOTE_ROOT} — проверь путь к проекту.")
-            return files
-        raise
+            # Пробуем альтернативный формат пути — так же обращается sync_ydisk.py
+            try:
+                items = list_dir(token, REMOTE_ROOT_ALT)
+                path = REMOTE_ROOT_ALT
+            except urllib.error.HTTPError as e2:
+                print(f"[ОШИБКА] Яндекс Диск ответил 404 для {REMOTE_ROOT} и {REMOTE_ROOT_ALT}: {_error_body(e2)}")
+                print("[ПОДСКАЗКА] Скорее всего токен в sync_config.json принадлежит другому аккаунту Яндекса или ограничен. Проверь: CRM → Настройки → Синхронизация базы — укажи токен того аккаунта, где лежит папка gazel_crm.")
+                return None
+            except Exception as e2:
+                print(f"[ПРЕДУПРЕЖДЕНИЕ] Нет связи с Яндекс Диском ({e2}) — запускаю локальную копию.")
+                return None
+        else:
+            raise
     for item in items:
         name = item.get("name") or ""
         if item.get("type") == "dir":
@@ -135,8 +156,19 @@ def main():
         return 0
     try:
         remote_files = collect_remote(token)
+    except urllib.error.HTTPError as e:
+        print(f"[ПРЕДУПРЕЖДЕНИЕ] Яндекс Диск ответил {e.code}: {_error_body(e) or 'без деталей'}")
+        if e.code == 401:
+            print("[ИНФО] Токен устарел или недействителен — обнови его в CRM (Настройки → Синхронизация базы), потом перезапусти dev_start.bat.")
+        print("[ИНФО] Запускаю локальную копию.")
+        return 0
     except Exception as e:
         print(f"[ПРЕДУПРЕЖДЕНИЕ] Нет связи с Яндекс Диском ({e}) — запускаю локальную копию.")
+        return 0
+    if remote_files is None:
+        return 0
+    if not remote_files:
+        print("[ПРЕДУПРЕЖДЕНИЕ] Диск вернул пустой список файлов — обновление пропущено, запускаю локальную копию.")
         return 0
     if len(remote_files) > MAX_FILES:
         print(f"[ПРЕДУПРЕЖДЕНИЕ] Слишком много файлов ({len(remote_files)}) — обновление пропущено.")

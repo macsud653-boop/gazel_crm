@@ -97,12 +97,15 @@
     </tr>
   </table>
 
+  {% set has_works = (order.items if order.items is defined else [])|selectattr('work_name')|list %}
+  {% set has_parts = (order.items if order.items is defined else [])|selectattr('part_name')|list %}
+  {% if has_works %}
   <table class="items-table">
     <thead>
       <tr>
         <th style="width:36px;">№</th>
         <th style="width:85px;">Код</th>
-        <th>Наименование работ / запчастей</th>
+        <th>Наименование работ</th>
         <th style="width:52px;">Ед.</th>
         <th style="width:65px;">Кол-во</th>
         <th style="width:85px;">Цена, ₽</th>
@@ -110,55 +113,76 @@
       </tr>
     </thead>
     <tbody>
-      {% set ns = namespace(idx=0, total=0.0) %}
-      {% for item in (order.items if order.items is defined else []) %}
-        {% if item.work_name is defined and item.work_name %}
-          {% set ns.idx = ns.idx + 1 %}
-          {% set w_qty = (item.work_qty if (item.work_qty is defined and item.work_qty) else 1)|float %}
-          {% set w_price = (item.work_price if (item.work_price is defined and item.work_price) else 0)|float %}
-          {% set w_sum = w_qty * w_price %}
-          {% set ns.total = ns.total + w_sum %}
-          <tr>
-            <td class="center">{{ ns.idx }}</td>
-            <td class="center">{{ item.work_code if (item.work_code is defined and item.work_code) else '—' }}</td>
-            <td>{{ item.work_name }}</td>
-            <td class="center">н/ч</td>
-            <td class="num">{{ w_qty }}</td>
-            <td class="num">{{ "%.2f"|format(w_price) }}</td>
-            <td class="num">{{ "%.2f"|format(w_sum) }}</td>
-          </tr>
-        {% endif %}
-        {% if item.part_name is defined and item.part_name %}
-          {% set ns.idx = ns.idx + 1 %}
-          {% set p_qty = (item.part_qty if (item.part_qty is defined and item.part_qty) else 1)|float %}
-          {% set is_cp = item.is_client_part if item.is_client_part is defined else false %}
-          {% set p_price = 0 if is_cp else ((item.part_sell_price if (item.part_sell_price is defined and item.part_sell_price) else 0)|float) %}
-          {% set p_sum = p_qty * p_price %}
-          {% set ns.total = ns.total + p_sum %}
-          {% set prt = item.part if item.part is defined else none %}
-          <tr>
-            <td class="center">{{ ns.idx }}</td>
-            <td class="center">{{ prt.internal_code if (prt and prt.internal_code is defined and prt.internal_code) else (item.part_sku if (item.part_sku is defined and item.part_sku) else '—') }}</td>
-            <td>{{ item.part_name }}{% if is_cp %} (материал заказчика){% endif %}</td>
-            <td class="center">{{ prt.unit if (prt and prt.unit is defined and prt.unit) else 'шт' }}</td>
-            <td class="num">{{ p_qty }}</td>
-            <td class="num">{{ "%.2f"|format(p_price) }}</td>
-            <td class="num">{{ "%.2f"|format(p_sum) }}</td>
-          </tr>
-        {% endif %}
+      {% set ws = namespace(idx=0) %}
+      {% for item in has_works %}
+        {% set ws.idx = ws.idx + 1 %}
+        {% set w_qty = (item.work_qty if (item.work_qty is defined and item.work_qty) else 1)|float %}
+        {% set w_price = (item.work_price if (item.work_price is defined and item.work_price) else 0)|float %}
+        <tr>
+          <td class="center">{{ ws.idx }}</td>
+          <td class="center">{{ item.work_code if (item.work_code is defined and item.work_code) else '—' }}</td>
+          <td>{{ item.work_name }}</td>
+          <td class="center">н/ч</td>
+          <td class="num">{{ w_qty }}</td>
+          <td class="num">{{ "%.2f"|format(w_price) }}</td>
+          <td class="num">{{ "%.2f"|format(w_qty * w_price) }}</td>
+        </tr>
       {% endfor %}
-      {% if ns.idx == 0 %}
-        <tr><td colspan="7" class="center">Позиции не указаны</td></tr>
-      {% endif %}
+      <tr>
+        <td colspan="6" class="num"><strong>Итого по работам:</strong></td>
+        <td class="num"><strong>{{ "%.2f"|format((order.client_total if (order.client_total is defined and order.client_total) else 0) - (order.parts_sell_total if (order.parts_sell_total is defined and order.parts_sell_total) else 0)) }}</strong></td>
+      </tr>
     </tbody>
   </table>
+  {% endif %}
+  {% if has_parts %}
+  <table class="items-table">
+    <thead>
+      <tr>
+        <th style="width:36px;">№</th>
+        <th style="width:85px;">Код</th>
+        <th>Наименование запчастей</th>
+        <th style="width:52px;">Ед.</th>
+        <th style="width:65px;">Кол-во</th>
+        <th style="width:85px;">Цена, ₽</th>
+        <th style="width:95px;">Сумма, ₽</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% set ps = namespace(idx=0) %}
+      {% for item in has_parts %}
+        {% set ps.idx = ps.idx + 1 %}
+        {% set p_qty = (item.part_qty if (item.part_qty is defined and item.part_qty) else 1)|float %}
+        {% set is_cp = item.is_client_part if item.is_client_part is defined else false %}
+        {% set p_price = 0 if is_cp else ((item.part_sell_price if (item.part_sell_price is defined and item.part_sell_price) else 0)|float) %}
+        {% set prt = item.part if item.part is defined else none %}
+        <tr>
+          <td class="center">{{ ps.idx }}</td>
+          <td class="center">{{ prt.internal_code if (prt and prt.internal_code is defined and prt.internal_code) else (item.part_sku if (item.part_sku is defined and item.part_sku) else '—') }}</td>
+          <td>{{ item.part_name }}{% if is_cp %} (материал заказчика){% endif %}</td>
+          <td class="center">{{ prt.unit if (prt and prt.unit is defined and prt.unit) else 'шт' }}</td>
+          <td class="num">{{ p_qty }}</td>
+          <td class="num">{{ "%.2f"|format(p_price) }}</td>
+          <td class="num">{{ "%.2f"|format(p_qty * p_price) }}</td>
+        </tr>
+      {% endfor %}
+      <tr>
+        <td colspan="6" class="num"><strong>Итого по запчастям:</strong></td>
+        <td class="num"><strong>{{ "%.2f"|format(order.parts_sell_total if (order.parts_sell_total is defined and order.parts_sell_total) else 0) }}</strong></td>
+      </tr>
+    </tbody>
+  </table>
+  {% endif %}
+  {% if not has_works and not has_parts %}
+    <p style="text-align:center;">Позиции не указаны</p>
+  {% endif %}
 
-  {% set final_sum = (order.client_total if (order.client_total is defined and order.client_total) else ns.total)|float %}
+  {% set final_sum = (order.client_total if (order.client_total is defined and order.client_total) else 0)|float %}
   <div class="totals-box">
     <div><strong>Итого: {{ "%.2f"|format(final_sum) }} ₽</strong></div>
     <div>Сумма документа: <strong>{{ "%.2f"|format(final_sum) }} ₽</strong> (Без НДС)</div>
     <div>Статус оплаты: {{ order.status if order.status is defined else '' }}</div>
-    <div>Всего наименований: {{ ns.idx }}, на сумму {{ "%.2f"|format(final_sum) }} ₽</div>
+    <div>Всего наименований: {{ (has_works|length + has_parts|length) }}, на сумму {{ "%.2f"|format(final_sum) }} ₽</div>
   </div>
 
   <div class="terms-text">

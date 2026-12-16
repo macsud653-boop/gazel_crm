@@ -11,6 +11,21 @@ import webview
 if getattr(sys, "frozen", False):
     os.chdir(os.path.dirname(sys.executable))
 
+# Автовосстановление базы с Яндекс Диска — до инициализации приложения
+try:
+    from app.db_sync import restore_if_missing, install_commit_hook, start_background_sync, shutdown_push
+except Exception as _sync_import_err:
+    restore_if_missing = None
+    print(f"[БАЗА] Модуль синхронизации недоступен: {_sync_import_err}")
+
+if restore_if_missing is not None:
+    try:
+        _restored = restore_if_missing()
+        if _restored:
+            print(_restored)
+    except Exception as _restore_err:
+        print(f"[БАЗА] Восстановление не выполнено: {_restore_err}")
+
 from app.main import app
 
 
@@ -55,6 +70,23 @@ if __name__ == "__main__":
     server_thread.start()
     wait_for_server()
 
+    if restore_if_missing is not None:
+        try:
+            install_commit_hook()
+        except Exception:
+            pass
+        try:
+            start_background_sync()
+        except Exception:
+            pass
+
+    try:
+        from app.updater import start_auto_check
+        start_auto_check()
+        print("[updater] Фоновая проверка обновлений запущена (сразу + каждые 6 ч)")
+    except Exception as _upd_err:
+        print(f"[updater] Авто-проверка обновлений недоступна: {_upd_err}")
+
     api = WindowApi()
     window = webview.create_window(
         title="ГазельСервисСпб — CRM",
@@ -68,3 +100,10 @@ if __name__ == "__main__":
     )
     api.set_window(window)
     webview.start(private_mode=False, storage_path=str(Path.home() / '.gazel_crm_webview'))
+
+    # После закрытия окна — финальная выгрузка базы на Яндекс Диск
+    if restore_if_missing is not None:
+        try:
+            shutdown_push()
+        except Exception:
+            pass

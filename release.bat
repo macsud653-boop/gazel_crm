@@ -2,8 +2,9 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 set VER=%1
+if "%VER%"=="" set /p VER="Введите версию релиза (например 1.5.8): "
 if "%VER%"=="" (
-  echo Использование: release.bat 1.5.7
+  echo Версия не указана - отмена.
   pause
   exit /b 1
 )
