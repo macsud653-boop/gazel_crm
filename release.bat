@@ -44,7 +44,8 @@ if errorlevel 1 (
 git push origin v%VER%
 echo.
 :publish
-echo === Шаг 3/3: публикация релиза на GitHub ===
+set REPO=macsud653-boop/GITHUB_REPO_GAZEL
+echo === Шаг 3/3: публикация релиза в %REPO% ===
 where gh >nul 2>nul
 if errorlevel 1 (
   echo gh CLI не найден. Открываю страницу нового релиза —
@@ -53,7 +54,17 @@ if errorlevel 1 (
   pause
   exit /b 0
 )
-gh release create v%VER% installer\GazelCRM_Setup.exe --title "GazelCRM v%VER%" --notes "Обновление v%VER%"
+gh release view v%VER% --repo %REPO% >nul 2>nul
+if errorlevel 1 goto create_release
+set /p REDO="Релиз v%VER% уже существует. Удалить и пересоздать? (y/n): "
+if /i not "%REDO%"=="y" (
+  echo Релиз оставлен как есть.
+  pause
+  exit /b 0
+)
+gh release delete v%VER% --repo %REPO% --yes
+:create_release
+gh release create v%VER% --repo %REPO% installer\GazelCRM_Setup.exe --title "GazelCRM v%VER%" --notes "Обновление v%VER%"
 if errorlevel 1 (
   echo [ПРЕДУПРЕЖДЕНИЕ] gh не смог создать релиз — публикую вручную.
   start "" "https://github.com/macsud653-boop/GITHUB_REPO_GAZEL/releases/new?tag=v%VER%"
@@ -61,5 +72,5 @@ if errorlevel 1 (
   exit /b 0
 )
 echo.
-echo [ГОТОВО] Релиз v%VER% опубликован. Установленные копии сами предложат обновление.
+echo [ГОТОВО] Релиз v%VER% опубликован в GITHUB_REPO_GAZEL — установленные копии увидят обновление.
 pause
