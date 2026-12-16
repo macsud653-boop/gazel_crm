@@ -1,5 +1,83 @@
 {% extends "base.html" %}
 {% block content %}
+<style>
+/* ===== Дашборд v3 (утверждён 16.12) ===== */
+.ts-strip { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin:16px 0; }
+.ts-cell { background:var(--glass-surface); border:1px solid var(--glass-border); border-radius:14px; padding:12px 14px; }
+.ts-cell .t { font-size:10.5px; letter-spacing:.08em; color:var(--text-muted); text-transform:uppercase; }
+.ts-cell .v { font-size:21px; font-weight:700; margin:4px 0 2px; white-space:nowrap; }
+.ts-cell .v.ok { color:#34d399; } .ts-cell .v.cyn { color:#38bdf8; } .ts-cell .v.amb { color:#fcd34d; }
+.ts-cell .s { font-size:11.5px; color:var(--text-muted); }
+.dash-v3-grid { display:grid; grid-template-columns:3fr 1fr; gap:14px; margin-bottom:14px; align-items:start; }
+.side-stack { display:flex; flex-direction:column; gap:14px; }
+.dash-v3-3col { display:grid; grid-template-columns:3fr 3fr 2fr; gap:14px; }
+.dash-collapsible > summary { display:block; list-style:none; cursor:pointer; padding:0; }
+.dash-collapsible > summary::-webkit-details-marker { display:none; }
+.dash-collapsible[open] .spark { opacity:.3; }
+.dc-body { border-top:1px solid var(--glass-border); margin-top:14px; padding-top:14px; }
+.dc-toggle { font-size:11px; color:var(--text-muted); white-space:nowrap; }
+.dash-collapsible .dc-toggle::after { content:'▾ клик — полный график'; }
+.dash-collapsible[open] .dc-toggle::after { content:'▴ свернуть'; }
+.spark { display:flex; align-items:flex-end; gap:8px; margin:12px 0 4px; height:56px; }
+.spark-i { display:flex; align-items:flex-end; gap:2px; }
+.spark-i .s-inc, .spark-i .s-exp { width:12px; border-radius:3px 3px 0 0; min-height:3px; }
+.s-inc { background:linear-gradient(180deg,#34d399,#059669); }
+.s-exp { background:linear-gradient(180deg,#fb7185,#e11d48); }
+.weather { display:flex; align-items:center; gap:14px; margin:12px 0 4px; }
+.wic { font-size:36px; line-height:1; }
+.wtemp { font-size:34px; font-weight:700; }
+.wdesc { color:var(--text-muted); font-size:12.5px; margin-top:2px; }
+.wmeta { color:var(--text-muted); font-size:12px; margin-top:6px; display:flex; gap:10px; flex-wrap:wrap; }
+.wf { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-top:1px solid var(--glass-border); font-size:13px; gap:8px; }
+.wf .wfl { font-weight:600; font-size:12.5px; }
+.wf .wfd { color:var(--text-muted); font-size:11.5px; }
+.wf .wfr { font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+.cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-top:10px; }
+.cal .wd { font-size:10px; color:var(--text-muted); text-align:center; padding-bottom:4px; }
+.cal .day { border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:34px; font-size:11.5px; color:var(--text-muted); background:rgba(255,255,255,0.02); }
+.cal .day.we { color:#64748b; }
+.cal .day.today { border:1px solid #f59e0b; color:var(--text-main); font-weight:700; background:rgba(245,158,11,0.08); }
+.cal .day.out { background:transparent; }
+.cal .marks { display:flex; gap:2px; margin-top:3px; height:5px; }
+.cal .marks i { width:5px; height:5px; border-radius:50%; display:block; }
+.mr { background:#f59e0b; } .mc { background:#38bdf8; } .mp { background:#10b981; }
+.kb { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.kcol { background:rgba(255,255,255,0.02); border:1px solid var(--glass-border); border-radius:12px; padding:10px; }
+.kcol h4 { margin:0 0 8px; font-size:11.5px; letter-spacing:.06em; text-transform:uppercase; display:flex; justify-content:space-between; align-items:center; }
+.kcard { background:var(--glass-surface); border:1px solid var(--glass-border); border-radius:10px; padding:8px 10px; margin-bottom:6px; }
+.kc-top { display:flex; justify-content:space-between; align-items:baseline; font-size:13px; gap:6px; }
+.kc-sum { font-variant-numeric:tabular-nums; font-weight:700; font-size:12.5px; }
+.kc-sum.ok { color:#34d399; } .kc-sum.amb { color:#fcd34d; }
+.kc-sub { color:var(--text-muted); font-size:11px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.k-sum { text-align:right; font-size:11.5px; color:var(--text-muted); margin-top:4px; }
+.kcount { font-size:10.5px; background:rgba(255,255,255,0.08); border-radius:8px; padding:1px 7px; font-weight:600; }
+.cal .dn { line-height:1.1; }
+.dash-legend { display:flex; gap:10px; font-size:11px; color:var(--text-muted); margin-top:8px; }
+
+/* ===== Заметки (17.12) ===== */
+.notes-form { display:flex; gap:8px; margin:12px 0 4px; }
+.notes-form input { flex:1; background:rgba(255,255,255,0.04); border:1px solid var(--glass-border); border-radius:10px; padding:9px 12px; color:var(--text-main); font-size:13px; outline:none; }
+.notes-form input:focus { border-color:#f59e0b; }
+.notes-chips { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 8px; }
+.notes-chip { font-size:11px; color:var(--text-muted); border:1px solid var(--glass-border); border-radius:20px; padding:3px 10px; cursor:pointer; user-select:none; }
+.notes-chip:hover { color:var(--text-main); border-color:#f59e0b; }
+.notes-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(155px, 1fr)); gap:8px; }
+.note-tile { background:rgba(255,255,255,0.03); border:1px solid var(--glass-border); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; min-height:64px; }
+.note-tile.done { opacity:.55; }
+.note-tile.done .ntext { text-decoration:line-through; color:var(--text-muted); }
+.note-tile.pinned { border-color:rgba(245,158,11,0.55); background:rgba(245,158,11,0.07); }
+.ntop { display:flex; justify-content:space-between; align-items:center; gap:4px; }
+.ntools { display:flex; gap:2px; opacity:.4; transition:opacity .15s; }
+.note-tile:hover .ntools { opacity:1; }
+.ntext { font-size:13px; word-break:break-word; flex:1; }
+.ndate { color:var(--text-muted); font-size:10.5px; margin-top:auto; }
+.nbtn { background:none; border:none; cursor:pointer; font-size:13px; color:var(--text-muted); padding:2px 4px; border-radius:6px; line-height:1.2; }
+.nbtn:hover { color:var(--text-main); background:rgba(255,255,255,0.08); }
+.nbtn.pin-on { color:#f59e0b; }
+.nchk { width:15px; height:15px; accent-color:#10b981; cursor:pointer; }
+.nempty { padding:12px; }
+</style>
+
 <div class="dash-hero">
   <div>
     <div class="dash-eyebrow">ГАЗЕЛЬ СЕРВИС СПБ • ОПЕРАТИВНАЯ СВОДКА • {{ today_str }}</div>
@@ -13,7 +91,36 @@
   </div>
 </div>
 
-<!-- 4 главных стеклянных KPI -->
+<!-- Строка «сегодня» -->
+<div class="ts-strip">
+  <div class="ts-cell">
+    <div class="t">Заказов за день</div>
+    <div class="v">{{ orders_today_count }}</div>
+    <div class="s">создано сегодня</div>
+  </div>
+  <div class="ts-cell">
+    <div class="t">Платежи за день</div>
+    <div class="v ok">+{{ payments_today_sum|rub }}</div>
+    <div class="s">{{ payments_today_count }} платежей</div>
+  </div>
+  <div class="ts-cell">
+    <div class="t">Закрыто ЗН за день</div>
+    <div class="v">{{ closed_today_count }}</div>
+    <div class="s">статус «Оплачено»</div>
+  </div>
+  <div class="ts-cell">
+    <div class="t">В очереди</div>
+    <div class="v cyn">{{ queued_count }}</div>
+    <div class="s">записан на ремонт</div>
+  </div>
+  <div class="ts-cell">
+    <div class="t">Ожидает оплаты</div>
+    <div class="v amb">{{ waiting_sum|rub }}</div>
+    <div class="s">{{ waiting_count }} ЗН</div>
+  </div>
+</div>
+
+<!-- 4 главных KPI -->
 <div class="kpi-grid dash-kpi-grid">
   <div class="kpi-card glow-amber">
     <div class="kpi-top">
@@ -22,163 +129,276 @@
     </div>
     <div class="kpi-big">{{ total_business_balance|rub }}</div>
     <div class="kpi-sub">
-      Нал: <strong>{{ (balances.get('Наличные', 0.0))|rub }}</strong> •
-      Р/С: <strong>{{ (balances.get('Расчетный счет', 0.0))|rub }}</strong>
+      Нал: <strong>{{ balances.get('Наличные', 0.0)|rub }}</strong> •
+      Р/С: <strong>{{ balances.get('Расчетный счет', 0.0)|rub }}</strong>
     </div>
   </div>
 
   <div class="kpi-card glow-emerald">
     <div class="kpi-top">
-      <span class="kpi-label">Денежный поток ({{ month_name }})</span>
+      <span class="kpi-label">Выручка за {{ month_name|lower }}</span>
       <span class="kpi-icon kpi-icon-emerald">↗</span>
     </div>
-    <div class="kpi-big {% if month_net >= 0 %}text-ok{% else %}text-err{% endif %}">
-      {% if month_net > 0 %}+{% endif %}{{ month_net|rub }}
-    </div>
+    <div class="kpi-big">{{ paid_month_sum|rub }}</div>
     <div class="kpi-sub">
-      Приход: <span class="text-ok">+{{ month_income|rub }}</span> •
-      Расход: <span class="text-err">−{{ month_expense|rub }}</span>
+      Закрыто ЗН: <strong>{{ paid_month_count }}</strong> •
+      Средний чек: <strong>{{ paid_month_avg|rub }}</strong>
     </div>
   </div>
 
   <div class="kpi-card glow-cyan">
     <div class="kpi-top">
-      <span class="kpi-label">Авто в сервисе и к оплате</span>
+      <span class="kpi-label">Поток заказ-нарядов</span>
       <span class="kpi-icon kpi-icon-cyan">🔧</span>
     </div>
-    <div class="kpi-big">{{ in_work_count }} <span style="font-size:15px; font-weight:500; color:var(--text-muted);">в работе</span></div>
+    <div class="kpi-big">{{ queued_count + in_work_count + waiting_count }} <span style="font-size:15px; font-weight:500; color:var(--text-muted);">открытых</span></div>
     <div class="kpi-sub">
-      Ожидает оплаты: <strong style="color:#fcd34d;">{{ waiting_count }}</strong> ({{ waiting_sum|rub }})
+      Записан: <strong>{{ queued_count }}</strong> •
+      В работе: <strong>{{ in_work_count }}</strong> •
+      Ожидает оплаты: <strong style="color:#fcd34d;">{{ waiting_count }}</strong>
     </div>
   </div>
 
-  <div class="kpi-card {% if wh_reorder_parts %}glow-rose{% else %}glow-indigo{% endif %}">
+  <div class="kpi-card {% if debt_total_sum > 0 or wh_reorder_parts %}glow-rose{% else %}glow-indigo{% endif %}">
     <div class="kpi-top">
-      <span class="kpi-label">Склад запчастей</span>
-      <span class="kpi-icon {% if wh_reorder_parts %}kpi-icon-rose{% else %}kpi-icon-cyan{% endif %}">📦</span>
+      <span class="kpi-label">Дебиторка и дефицит склада</span>
+      <span class="kpi-icon {% if debt_total_sum > 0 or wh_reorder_parts %}kpi-icon-rose{% else %}kpi-icon-cyan{% endif %}">⚠</span>
     </div>
-    <div class="kpi-big">{{ wh_sell_value|rub }}</div>
+    <div class="kpi-big">{{ debt_total_sum|rub }}</div>
     <div class="kpi-sub">
-      Позиций: <strong>{{ wh_total_sku }}</strong>
-      {% if wh_reorder_parts %}
-        • <a href="/warehouse?filter_mode=reorder" style="color:#fca5a5; font-weight:600;">⚠ Заказать: {{ wh_reorder_parts|length }}</a>
+      Должников: <strong>{{ debtor_clients|length }}</strong> •
+      {% if wh_reorder_parts %}<a href="/warehouse?filter_mode=reorder" style="color:#fca5a5; font-weight:600;">Заказать: {{ wh_reorder_parts|length }}</a>{% else %}<span class="text-ok">Дефицита нет</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Средний ряд: заметки + погода/календарь -->
+<div class="dash-v3-grid">
+  <div class="card dash-panel" id="notes-panel">
+    <div class="panel-head">
+      <div>
+        <h3 style="margin:0;">📝 Заметки</h3>
+        <div class="text-muted" id="notes-count"></div>
+      </div>
+      <a href="#" class="btn btn-secondary btn-sm" id="notes-clear" title="Удалить все выполненные">Очистить ✓</a>
+    </div>
+    <form class="notes-form" id="notes-form">
+      <input id="notes-input" maxlength="300" autocomplete="off" placeholder="Что нужно не забыть? Enter — добавить">
+      <button class="btn btn-amber btn-sm" type="submit">Добавить</button>
+    </form>
+    <div class="notes-chips">
+      <span class="notes-chip" data-t="Позвонить клиенту">Позвонить клиенту</span>
+      <span class="notes-chip" data-t="Заказать запчасть">Заказать запчасть</span>
+      <span class="notes-chip" data-t="Записать клиента на ТО">Записать на ТО</span>
+      <span class="notes-chip" data-t="Проверить оплату по ЗН">Проверить оплату</span>
+    </div>
+    <div id="notes-list"></div>
+  </div>
+
+  <div class="side-stack">
+    <div class="card dash-panel" id="weather-card">
+      <div class="panel-head">
+        <div>
+          <h3 style="margin:0;">Погода</h3>
+          <div class="text-muted" id="w-updated">{% if weather and weather.ok %}Обновлено {{ weather.updated_str }}{% else %}Загружаю погоду…{% endif %}</div>
+        </div>
+        <a href="#" class="btn btn-secondary btn-sm" id="w-refresh" title="Обновить погоду">↻</a>
+      </div>
+      {% if weather and weather.ok %}
+      <div class="weather">
+        <div class="wic" id="w-icon">{{ weather.now.icon }}</div>
+        <div>
+          <div class="wtemp" id="w-temp">{% if weather.now.temp is not none %}{% if weather.now.temp < 0 %}−{{ (weather.now.temp|abs)|round|int }}°{% elif weather.now.temp > 0 %}+{{ (weather.now.temp|abs)|round|int }}°{% else %}0°{% endif %}{% else %}—{% endif %}</div>
+          <div class="wdesc" id="w-desc">Ощущается как {% if weather.now.feels is not none %}{% if weather.now.feels < 0 %}−{{ (weather.now.feels|abs)|round|int }}°{% elif weather.now.feels > 0 %}+{{ (weather.now.feels|abs)|round|int }}°{% else %}0°{% endif %}{% else %}—{% endif %} · {{ weather.now.desc }}</div>
+          <div class="wmeta" id="w-meta">
+            {% if weather.now.wind is not none %}<span>💨 {{ weather.now.wind|round|int }} м/с</span>{% endif %}
+            {% if weather.now.humidity is not none %}<span>💧 {{ weather.now.humidity|round|int }}%</span>{% endif %}
+          </div>
+        </div>
+      </div>
+      <div id="w-days">
+        {% for d in weather.days %}
+        <div class="wf">
+          <div>
+            <div class="wfl">{{ d.label }}</div>
+            <div class="wfd">{{ d.icon }} {{ d.desc }}</div>
+          </div>
+          <div class="wfr">{% if d.t_min is not none %}{{ d.t_min|round|int }}°{% else %}—{% endif %} … {% if d.t_max is not none %}{{ d.t_max|round|int }}°{% else %}—{% endif %}</div>
+        </div>
+        {% endfor %}
+      </div>
       {% else %}
-        • <span class="text-ok">Дефицита нет</span>
+      <div class="empty-soft" style="padding:14px;">Данных о погоде пока нет — обновлю их через минуту.</div>
       {% endif %}
     </div>
-  </div>
-</div>
 
-<!-- Средний ряд: график 7 дней + счета -->
-<div class="dash-split-main">
-  <div class="card dash-panel">
-    <div class="panel-head">
-      <div>
-        <h3 style="margin:0;">Приход и расход за 7 дней</h3>
-        <div class="text-muted">Операции ДДС без учёта внутренних перемещений</div>
+    <div class="card dash-panel">
+      <div class="panel-head">
+        <div>
+          <h3 style="margin:0;">Календарь — {{ month_name }}</h3>
+          <div class="text-muted">Записи и оплаты по дням</div>
+        </div>
+        <a href="/orders" class="btn btn-secondary btn-sm">ЗН →</a>
       </div>
-      <div class="chart-legend">
-        <span><i class="dot dot-inc"></i>Приход</span>
-        <span><i class="dot dot-exp"></i>Расход</span>
+      <div class="cal">
+        {% for wd in ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'] %}<div class="wd">{{ wd }}</div>{% endfor %}
+        {% for c in calendar_cells %}
+        <div class="day {{ c.cls }}">
+          {% if c.d %}
+          <div class="dn">{{ c.d }}</div>
+          {% if c.r or c.c or c.p %}
+          <div class="marks">
+            {% if c.p %}<i class="mp" title="Оплачено: {{ c.p }}"></i>{% endif %}
+            {% if c.c %}<i class="mc" title="В работе: {{ c.c }}"></i>{% endif %}
+            {% if c.r %}<i class="mr" title="Записан: {{ c.r }}"></i>{% endif %}
+          </div>
+          {% endif %}
+          {% else %}
+          <div class="dn">&nbsp;</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="dash-legend">
+        <span><i class="dot dot-inc"></i>оплачено</span>
+        <span><i style="width:6px;height:6px;border-radius:50%;display:inline-block;background:#38bdf8;"></i>в работе</span>
+        <span><i style="width:6px;height:6px;border-radius:50%;display:inline-block;background:#f59e0b;"></i>запись</span>
       </div>
     </div>
+  </div>
 
-    <div class="glass-chart">
-      {% for d in chart_days %}
-      <div class="chart-col {% if d.is_today %}is-today{% endif %}">
-        <div class="chart-bars">
-          <div class="bar bar-inc" style="height: {{ d.inc_pct }}%;" title="Приход {{ d.date_str }}: {{ d.income|rub }}">
-            {% if d.income > 0 %}<span class="bar-tip">+{{ (d.income / 1000)|round(1) }}к</span>{% endif %}
+<!-- График прихода/расхода: перенесён вниз дашборда (17.12) -->
+  <details class="card dash-panel dash-collapsible" id="chart30-widget" title="Развернуть — полная диаграмма прихода и расхода">
+    <summary>
+      <div class="panel-head">
+        <div>
+          <h3 style="margin:0;">Приход и расход за 30 дней</h3>
+          <div class="text-muted">Операции ДДС без учёта внутренних перемещений</div>
+        </div>
+        <div class="chart-legend">
+          <span><i class="dot dot-inc"></i>Приход</span>
+          <span><i class="dot dot-exp"></i>Расход</span>
+          <span class="dc-toggle"></span>
+        </div>
+      </div>
+      <div class="weather">
+        <div class="wic">📈</div>
+        <div>
+          <div class="wtemp {% if chart30_net >= 0 %}text-ok{% else %}text-err{% endif %}">
+            {% if chart30_net >= 0 %}+{% else %}−{% endif %}{{ chart30_net|abs|rub }}
           </div>
-          <div class="bar bar-exp" style="height: {{ d.exp_pct }}%;" title="Расход {{ d.date_str }}: {{ d.expense|rub }}">
-            {% if d.expense > 0 %}<span class="bar-tip">−{{ (d.expense / 1000)|round(1) }}к</span>{% endif %}
+          <div class="wdesc">
+            приход <span class="text-ok">+{{ chart30_income|rub }}</span> •
+            расход <span class="text-err">−{{ chart30_expense|rub }}</span>
+          </div>
+          <div class="wmeta">
+            <span>Пик: <strong>{{ chart30_peak_label }}</strong></span>
+            <span>В среднем в день: +{{ chart30_avg_day|rub }}</span>
           </div>
         </div>
-        <div class="chart-lbl">
-          <strong>{{ d.short }}</strong>
-          <span>{{ d.date_str }}</span>
+      </div>
+      <div class="spark">
+        {% for d in chart30_days %}
+        <div class="spark-i" title="{{ d.date_str }}: приход +{{ d.income|rub }}, расход −{{ d.expense|rub }}">
+          <span class="s-inc" style="height: {{ [d.inc_pct * 56 // 100, 3] | max }}px;"></span>
+          <span class="s-exp" style="height: {{ [d.exp_pct * 56 // 100, 3] | max }}px;"></span>
+        </div>
+        {% endfor %}
+      </div>
+      {% for d in chart30_last3 %}
+      <div class="wf">
+        <div>
+          <div class="wfl">{{ d.label }}</div>
+          <div class="wfd">{{ d.date_str }}</div>
+        </div>
+        <div class="wfr">
+          <span class="text-ok">+{{ d.income|rub }}</span>
+          <span class="text-err">−{{ d.expense|rub }}</span>
         </div>
       </div>
       {% endfor %}
-    </div>
-  </div>
-
-  <div class="card dash-panel">
-    <div class="panel-head">
-      <div>
-        <h3 style="margin:0;">Счета и учредители</h3>
-        <div class="text-muted">Текущие остатки по кассе и личным расходам</div>
-      </div>
-      <a href="/finance" class="btn btn-secondary btn-sm">Все операции →</a>
-    </div>
-
-    <div class="acc-list">
-      {% for acc in account_rows %}
-      <div class="acc-item">
-        <div class="acc-row-top">
-          <span class="acc-name">
-            {{ acc.name }}
-            {% if acc.is_founder %}<small class="acc-tag">учредитель</small>{% endif %}
-          </span>
-          <strong class="{% if acc.value < 0 %}text-err{% elif acc.value > 0 %}text-ok{% endif %}">
-            {{ acc.value|rub }}
-          </strong>
+    </summary>
+    <div class="dc-body">
+      <div class="panel-head">
+        <div>
+          <h3 style="margin:0;">Приход и расход по трёхдневкам</h3>
+          <div class="text-muted">10 сегментов • последние 30 дней</div>
         </div>
-        <div class="acc-track">
-          <div class="acc-fill {% if acc.value < 0 %}fill-err{% elif acc.is_founder %}fill-amber{% else %}fill-cyan{% endif %}" style="width: {{ acc.pct }}%;"></div>
-        </div>
+        <a href="/finance" class="btn btn-secondary btn-sm">Все операции →</a>
       </div>
-      {% endfor %}
+      <div class="glass-chart">
+        {% for d in chart30_days %}
+        <div class="chart-col {% if d.is_today %}is-today{% endif %}">
+          <div class="chart-bars">
+            <div class="bar bar-inc" style="height: {{ d.inc_pct }}%;" title="Приход {{ d.date_str }}: {{ d.income|rub }}">
+              {% if d.income > 0 %}<span class="bar-tip">+{{ (d.income / 1000)|round(1) }}к</span>{% endif %}
+            </div>
+            <div class="bar bar-exp" style="height: {{ d.exp_pct }}%;" title="Расход {{ d.date_str }}: {{ d.expense|rub }}">
+              {% if d.expense > 0 %}<span class="bar-tip">−{{ (d.expense / 1000)|round(1) }}к</span>{% endif %}
+            </div>
+          </div>
+          <div class="chart-lbl">
+            <strong>{{ d.label }}</strong>
+            <span>{{ d.date_str }}</span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
     </div>
-  </div>
+  </details>
 </div>
 
-<!-- Нижний ряд: активные заказы в работе + радар склада/должников -->
-<div class="dash-split-bottom">
+<!-- Нижний ряд: мини-канбан + склад/должники + мастера -->
+<div class="dash-v3-3col">
   <div class="card dash-panel">
     <div class="panel-head">
       <div>
-        <h3 style="margin:0;">Активные заказ-наряды в сервисе</h3>
+        <h3 style="margin:0;">Поток заказ-нарядов</h3>
         <div class="text-muted">Закрыто за {{ month_name|lower }}: {{ paid_month_count }} ({{ paid_month_sum|rub }})</div>
       </div>
-      <a href="/orders" class="btn btn-primary btn-sm">Открыть Канбан →</a>
+      <a href="/orders" class="btn btn-primary btn-sm">Канбан →</a>
     </div>
-
-    {% if active_orders %}
-    <div class="mini-orders-list">
-      {% for o in active_orders %}
-      <div class="mini-order-row">
-        <div class="mini-order-left">
-          <span class="rf-plate-raw" data-plate="{{ o.car_number }}">{{ o.car_number }}</span>
-          <div>
-            <div>
-              <strong>ЗН-{{ o.id }}</strong>
-              {% if o.car_model %}<span class="text-muted">• {{ o.car_model }}</span>{% endif %}
-            </div>
-            <div class="text-muted">
-              {{ o.client.name if o.client else 'Частный клиент' }} • Мастер: {{ o.master.name }}
-            </div>
-          </div>
+    <div class="kb">
+      <div class="kcol">
+        <h4 style="color:#fcd34d;">Записан <span class="kcount">{{ queued_count }}</span></h4>
+        {% for o in mini_board.record %}
+        <div class="kcard">
+          <div class="kc-top"><b>ЗН-{{ o.id }}</b><span class="kc-sum">{{ o.total|rub }}</span></div>
+          <div class="kc-sub">{{ o.car_model or o.car_number }} • {{ o.client_name }}</div>
         </div>
-        <div class="mini-order-right">
-          <div style="text-align:right;">
-            <strong>{{ o.client_total|rub }}</strong>
-            <div>
-              {% if o.status == 'Ожидает оплаты' %}
-              <span class="badge badge-wait">Ожидает оплаты</span>
-              {% else %}
-              <span class="badge badge-work">В работе</span>
-              {% endif %}
-            </div>
-          </div>
-          <a href="/orders/{{ o.id }}/print/order" target="_blank" class="btn btn-secondary btn-sm" title="Печать ЗН">🖨</a>
-        </div>
+        {% endfor %}
+        {% if mini_board.record|length == 0 %}
+        <div class="empty-soft" style="padding:8px;">Очередь пуста</div>
+        {% endif %}
+        <div class="k-sum">Итого: <b>{{ queued_sum|rub }}</b></div>
       </div>
-      {% endfor %}
+      <div class="kcol">
+        <h4 style="color:#38bdf8;">В работе <span class="kcount">{{ in_work_count }}</span></h4>
+        {% for o in mini_board.work %}
+        <div class="kcard">
+          <div class="kc-top"><b>ЗН-{{ o.id }}</b><span class="kc-sum">{{ o.total|rub }}</span></div>
+          <div class="kc-sub">{{ o.car_model or o.car_number }} • {{ o.client_name }}</div>
+        </div>
+        {% endfor %}
+        {% if mini_board.work|length == 0 %}
+        <div class="empty-soft" style="padding:8px;">Свободные боксы</div>
+        {% endif %}
+        <div class="k-sum">Итого: <b>{{ work_sum|rub }}</b></div>
+      </div>
+      <div class="kcol">
+        <h4 style="color:#34d399;">Ожидает оплаты <span class="kcount">{{ waiting_count }}</span></h4>
+        {% for o in mini_board.wait %}
+        <div class="kcard">
+          <div class="kc-top"><b>ЗН-{{ o.id }}</b><span class="kc-sum amb">{{ o.remaining|rub }}</span></div>
+          <div class="kc-sub">{{ o.car_model or o.car_number }} • {{ o.client_name }}</div>
+        </div>
+        {% endfor %}
+        {% if mini_board.wait|length == 0 %}
+        <div class="empty-soft" style="padding:8px;">Нет долгов</div>
+        {% endif %}
+        <div class="k-sum">Итого: <b>{{ waiting_sum|rub }}</b></div>
+      </div>
     </div>
-    {% else %}
-    <div class="empty-soft">Сейчас в боксах нет открытых заказ-нарядов.</div>
-    {% endif %}
   </div>
 
   <div class="card dash-panel">
@@ -189,7 +409,6 @@
       </div>
       <a href="/warehouse?filter_mode=reorder" class="btn btn-secondary btn-sm">Склад →</a>
     </div>
-
     <div class="radar-section">
       <div class="radar-title">⚠ Пора заказать на склад</div>
       {% if wh_reorder_parts %}
@@ -206,9 +425,8 @@
         <div class="empty-soft" style="padding:12px;">Все контролируемые позиции в достаточном остатке.</div>
       {% endif %}
     </div>
-
     <div class="radar-section" style="margin-top:14px;">
-      <div class="radar-title">💳 Дебиторка по клиентам (Ожидает оплаты)</div>
+      <div class="radar-title">💳 Дебиторка по клиентам</div>
       {% if debtor_clients %}
         {% for c in debtor_clients %}
         <div class="radar-row">
@@ -224,5 +442,159 @@
       {% endif %}
     </div>
   </div>
+
+  <div class="card dash-panel">
+    <div class="panel-head">
+      <div>
+        <h3 style="margin:0;">Мастера в работе</h3>
+        <div class="text-muted">Открытые ЗН и их сумма</div>
+      </div>
+      <a href="/masters" class="btn btn-secondary btn-sm">Мастера →</a>
+    </div>
+    {% if masters_load %}
+    <div class="acc-list">
+      {% for m in masters_load %}
+      <div class="acc-item">
+        <div class="acc-row-top">
+          <span class="acc-name">{{ m.name }} <small class="acc-tag">{{ m.cnt }} ЗН</small></span>
+          <strong>{{ m.sum|rub }}</strong>
+        </div>
+        <div class="acc-track">
+          <div class="acc-fill fill-cyan" style="width: {{ m.pct }}%;"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-soft">Сейчас ни у одного мастера нет открытых заказ-нарядов.</div>
+    {% endif %}
+  </div>
 </div>
+
+<script>
+(function () {
+  var wd = document.getElementById('chart30-widget');
+  if (wd) {
+    try {
+      var saved = localStorage.getItem('dashChart30Collapsed');
+      if (saved === 'open') wd.setAttribute('open', '');
+      wd.addEventListener('toggle', function () {
+        try { localStorage.setItem('dashChart30Collapsed', wd.open ? 'open' : 'closed'); } catch (e) {}
+      });
+    } catch (e) {}
+  }
+
+  var WMO = {0:'☀️',1:'🌤',2:'⛅',3:'☁️',45:'🌫',48:'🌫',51:'🌦',53:'🌦',55:'🌦',61:'🌦',63:'🌧',65:'🌧',66:'🌨',67:'🌨',71:'🌨',73:'❄️',75:'❄️',77:'❄️',80:'🌦',81:'🌧',82:'🌧',85:'❄️',86:'❄️',95:'⛈',96:'⛈',99:'⛈'};
+  var WDESC = {'0':'Ясно','1':'Преимущественно ясно','2':'Переменная облачность','3':'Облачно','45':'Туман','48':'Туман','51':'Морось','53':'Морось','55':'Морось','61':'Небольшой дождь','63':'Дождь','65':'Сильный дождь','66':'Ледяной дождь','67':'Ледяной дождь','71':'Небольшой снег','73':'Снег','75':'Сильный снег','77':'Снежные зёрна','80':'Ливень','81':'Дождь','82':'Сильный ливень','85':'Снегопад','86':'Сильный снегопад','95':'Гроза','96':'Гроза с градом','99':'Гроза с градом'};
+  function fmtT(v) { if (v === null || v === undefined) return '—'; return (v > 0 ? '+' : '') + Math.round(v) + '°'; }
+  function esc(s) { var d = document.createElement('div'); d.textContent = (s === null || s === undefined ? '' : String(s)); return d.innerHTML; }
+
+  function renderWeather(w) {
+    if (!w || !w.ok) return;
+    document.getElementById('w-icon').textContent = w.now.icon || '🌡';
+    document.getElementById('w-temp').textContent = fmtT(w.now.temp);
+    document.getElementById('w-desc').textContent = 'Ощущается как ' + fmtT(w.now.feels) + ' · ' + (w.now.desc || '');
+    var meta = [];
+    if (w.now.wind !== null && w.now.wind !== undefined) meta.push('💨 ' + Math.round(w.now.wind) + ' м/с');
+    if (w.now.humidity !== null && w.now.humidity !== undefined) meta.push('💧 ' + Math.round(w.now.humidity) + '%');
+    document.getElementById('w-meta').textContent = meta.join(' · ');
+    var src = document.getElementById('w-source');
+    if (src) src.textContent = w.source === 'yandex' ? 'Яндекс Погода' : (w.source === 'open-meteo' ? 'Open-Meteo' : '');
+    document.getElementById('w-updated').textContent = 'Обновлено ' + (w.updated_str || '') + (w.stale ? ' · нет связи' : '');
+    var days = document.getElementById('w-days');
+    if (days) days.innerHTML = (w.days || []).map(function (d) {
+      return '<div class="wf"><div><div class="wfl">' + esc(d.label) + '</div><div class="wfd">' + (d.icon || '🌡') + ' ' + esc(d.desc || '') + '</div></div><div class="wfr">' + fmtT(d.t_min) + ' … ' + fmtT(d.t_max) + '</div></div>';
+    }).join('');
+  }
+
+  function refreshWeather(force) {
+    fetch('/api/weather' + (force ? '?force=1' : ''))
+      .then(function (r) { return r.json(); })
+      .then(renderWeather)
+      .catch(function () {
+        var u = document.getElementById('w-updated');
+        if (u) u.textContent = 'Нет связи с сервисом погоды';
+      });
+  }
+
+  {% if weather and weather.ok %}var needFetch = false;{% else %}var needFetch = true;{% endif %}
+  if (needFetch) refreshWeather(false);
+  var btn = document.getElementById('w-refresh');
+  if (btn) btn.addEventListener('click', function (e) { e.preventDefault(); refreshWeather(true); });
+  // ===== Заметки =====
+  var NOTES = {{ notes|tojson }};
+  function renderNotes(list) {
+    list = list || [];
+    var done = 0;
+    for (var k = 0; k < list.length; k++) if (list[k].done) done++;
+    var open = list.length - done;
+    document.getElementById('notes-count').textContent =
+      list.length === 0 ? 'Быстрый список дел сервиса' : (open + ' активных • ' + done + ' выполнено');
+    var box = document.getElementById('notes-list');
+    if (!list.length) {
+      box.innerHTML = '<div class="empty-soft nempty">Заметок пока нет — запишите, что не забыть: позвонить клиенту, заказать запчасть, проверить оплату.</div>';
+      return;
+    }
+    box.innerHTML = '<div class="notes-grid">' + list.map(function (n) {
+      return '<div class="note-tile' + (n.done ? ' done' : '') + (n.pinned ? ' pinned' : '') + '" data-id="' + n.id + '">'
+        + '<div class="ntop">'
+        + '<input type="checkbox" class="nchk" data-act="toggle"' + (n.done ? ' checked' : '') + ' title="Выполнено">'
+        + '<span class="ntools">'
+        + '<button type="button" class="nbtn' + (n.pinned ? ' pin-on' : '') + '" data-act="pin" title="Закрепить">' + (n.pinned ? '📌' : '○') + '</button>'
+        + '<button type="button" class="nbtn" data-act="del" title="Удалить">✕</button>'
+        + '</span></div>'
+        + '<div class="ntext">' + esc(n.text) + '</div>'
+        + '<div class="ndate">' + esc(n.created_str || '') + '</div>'
+        + '</div>';
+    }).join('') + '</div>';
+  }
+  function notesApi(method, url, body) {
+    return fetch(url, {
+      method: method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok) renderNotes(d.notes);
+    });
+  }
+  var nform = document.getElementById('notes-form');
+  if (nform) nform.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var inp = document.getElementById('notes-input');
+    var text = (inp.value || '').trim();
+    if (!text) return;
+    inp.value = '';
+    notesApi('POST', '/api/notes', { text: text });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.notes-chip'), function (ch) {
+    ch.addEventListener('click', function () {
+      var inp = document.getElementById('notes-input');
+      inp.value = ch.getAttribute('data-t');
+      inp.focus();
+    });
+  });
+  var nlist = document.getElementById('notes-list');
+  if (nlist) nlist.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    var item = btn.closest('.note-tile');
+    if (!item) return;
+    var id = item.getAttribute('data-id');
+    var act = btn.getAttribute('data-act');
+    if (act === 'toggle') notesApi('POST', '/api/notes/' + id + '/toggle');
+    else if (act === 'pin') notesApi('POST', '/api/notes/' + id + '/pin');
+    else if (act === 'del') notesApi('DELETE', '/api/notes/' + id);
+  });
+  var nclear = document.getElementById('notes-clear');
+  if (nclear) nclear.addEventListener('click', function (e) {
+    e.preventDefault();
+    var box = document.getElementById('notes-list');
+    if (box.querySelectorAll('.note-tile.done').length && confirm('Удалить все выполненные заметки?')) {
+      notesApi('POST', '/api/notes/clear-done');
+    }
+  });
+  renderNotes(NOTES);
+
+})();
+</script>
 {% endblock %}

@@ -1,5 +1,5 @@
-from datetime import date
-from sqlalchemy import Column, Integer, String, Float, Date, Boolean, ForeignKey
+from datetime import date, datetime
+from sqlalchemy import Column, Integer, String, Float, Date, DateTime, Text, Boolean, ForeignKey
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -260,3 +260,13 @@ class User(Base):
     username = Column(String, unique=True, nullable=False, index=True)
     password_hash = Column(String, nullable=False)
     role = Column(String, default="viewer")
+
+
+class Note(Base):
+    __tablename__ = "notes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    text = Column(Text, nullable=False)
+    done = Column(Boolean, default=False)
+    pinned = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.now)

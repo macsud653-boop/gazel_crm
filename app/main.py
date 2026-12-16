@@ -549,6 +549,232 @@ def root():
     return RedirectResponse(url="/dashboard", status_code=303)
 
 
+
+# ===== Погода: Яндекс Погода API (+ fallback open-meteo), добавлено 16.12.2026 =====
+import json as _json
+import time as _time
+import calendar as _calmod
+import urllib.request as _urllib_request
+from pathlib import Path as _Path
+
+_WEATHER_DOW = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+WEATHER_DEFAULT_LAT = 59.846
+WEATHER_DEFAULT_LON = 30.526
+WEATHER_PLACE_NAME = "СПб, Новосаратовка"
+WEATHER_TTL_SECONDS = 1800
+WEATHER_FORCE_MIN_GAP = 600
+WEATHER_MAX_CALLS_PER_DAY = 45
+
+_WCOND_RU = {
+    "clear": ("☀️", "Ясно"),
+    "partly-cloudy": ("⛅", "Малооблачно"),
+    "cloudy": ("☁️", "Облачно"),
+    "overcast": ("☁️", "Пасмурно"),
+    "light-rain": ("🌦", "Небольшой дождь"),
+    "rain": ("🌧", "Дождь"),
+    "heavy-rain": ("🌧", "Сильный дождь"),
+    "showers": ("🌧", "Ливень"),
+    "wet-snow": ("🌨", "Дождь со снегом"),
+    "light-snow": ("🌨", "Небольшой снег"),
+    "snow": ("❄️", "Снег"),
+    "snow-showers": ("❄️", "Снегопад"),
+    "thunderstorm": ("⛈", "Гроза"),
+    "thunderstorm-with-rain": ("⛈", "Гроза с дождём"),
+    "thunderstorm-with-hail": ("⛈", "Гроза с градом"),
+    "fog": ("🌫", "Туман"),
+    "drizzle": ("🌦", "Морось"),
+    "moderate-rain": ("🌧", "Дождь"),
+    "continuous-heavy-rain": ("🌧", "Сильный дождь"),
+    "moderate-snow": ("❄️", "Снег"),
+    "continuous-heavy-snow": ("❄️", "Сильный снег"),
+}
+_WMO_RU = [
+    (0, ("☀️", "Ясно")), (1, ("🌤", "Преимущественно ясно")), (2, ("⛅", "Переменная облачность")),
+    (3, ("☁️", "Облачно")), (45, ("🌫", "Туман")), (48, ("🌫", "Туман")),
+    (51, ("🌦", "Морось")), (53, ("🌦", "Морось")), (55, ("🌦", "Морось")),
+    (61, ("🌦", "Небольшой дождь")), (63, ("🌧", "Дождь")), (65, ("🌧", "Сильный дождь")),
+    (66, ("🌨", "Ледяной дождь")), (67, ("🌨", "Ледяной дождь")),
+    (71, ("🌨", "Небольшой снег")), (73, ("❄️", "Снег")), (75, ("❄️", "Сильный снег")),
+    (77, ("❄️", "Снежные зёрна")), (80, ("🌦", "Ливень")), (81, ("🌧", "Дождь")),
+    (82, ("🌧", "Сильный ливень")), (85, ("❄️", "Снегопад")), (86, ("❄️", "Сильный снегопад")),
+    (95, ("⛈", "Гроза")), (96, ("⛈", "Гроза с градом")), (99, ("⛈", "Гроза с градом")),
+]
+
+def _weather_config():
+    """Ключ Яндекс Погоды и координаты из integrations_config.json (ключ yandex_weather_key)."""
+    key = ""
+    lat, lon = WEATHER_DEFAULT_LAT, WEATHER_DEFAULT_LON
+    for base in (_Path(__file__).resolve().parent, _Path(__file__).resolve().parent.parent):
+        cfg_path = base / "integrations_config.json"
+        try:
+            if cfg_path.exists():
+                cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
+                key = (cfg.get("yandex_weather_key") or "").strip()
+                lat = float(cfg.get("weather_lat", lat))
+                lon = float(cfg.get("weather_lon", lon))
+                break
+        except Exception:
+            pass
+    return key, lat, lon
+
+def _weather_cache_path():
+    return _Path(__file__).resolve().parent / "data" / "weather_cache.json"
+
+def _weather_load_cache():
+    try:
+        return _json.loads(_weather_cache_path().read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+def _weather_save_cache(cache):
+    try:
+        p = _weather_cache_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(_json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+def _weather_http_json(url, headers=None):
+    req = _urllib_request.Request(url, headers=headers or {"User-Agent": "GazelCRM/1.5"})
+    with _urllib_request.urlopen(req, timeout=6) as resp:
+        return _json.loads(resp.read().decode("utf-8"))
+
+def _weather_from_yandex(key, lat, lon):
+    url = f"https://api.weather.yandex.ru/v2/forecast?lat={lat}&lon={lon}&lang=ru_RU&limit=4"
+    data = _weather_http_json(url, headers={"X-Yandex-API-Key": key, "User-Agent": "GazelCRM/1.5"})
+    fact = data.get("fact") or {}
+    days = []
+    for f in (data.get("forecasts") or [])[1:4]:
+        parts = f.get("parts") or {}
+        day_p = parts.get("day") or {}
+        night_p = parts.get("night") or {}
+        t_max = day_p.get("temp_max", day_p.get("temp"))
+        t_min = day_p.get("temp_min", night_p.get("temp"))
+        cond = day_p.get("condition") or "clear"
+        icon, desc = _WCOND_RU.get(cond, ("🌡", "Погода"))
+        d_date = f.get("date") or ""
+        try:
+            wd = date.fromisoformat(d_date)
+            label = f"{_WEATHER_DOW[wd.weekday()]} {wd.strftime('%d.%m')}"
+        except Exception:
+            label = d_date
+        days.append({"label": label, "icon": icon, "desc": desc, "t_min": t_min, "t_max": t_max})
+    now_cond = fact.get("condition") or "clear"
+    icon, desc = _WCOND_RU.get(now_cond, ("🌡", "Погода"))
+    now = {
+        "temp": fact.get("temp"),
+        "feels": fact.get("feels_like"),
+        "desc": desc,
+        "icon": icon,
+        "wind": fact.get("wind_speed"),
+        "humidity": fact.get("humidity"),
+    }
+    return {"now": now, "days": days}
+
+def _weather_from_open_meteo(lat, lon):
+    url = (
+        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+        "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m"
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4"
+    )
+    data = _weather_http_json(url)
+    cur = data.get("current") or {}
+    code = int(cur.get("weather_code", 0) or 0)
+    icon, desc = ("🌡", "Погода")
+    for c, (ic, ds) in _WMO_RU:
+        if c == code:
+            icon, desc = ic, ds
+            break
+    days = []
+    daily = data.get("daily") or {}
+    dates = daily.get("time") or []
+    for idx in range(1, min(len(dates), 4)):
+        wd = date.fromisoformat(dates[idx])
+        dcode = int((daily.get("weather_code") or [0] * len(dates))[idx] or 0)
+        dic, dds = ("🌡", "Погода")
+        for c, (ic2, ds2) in _WMO_RU:
+            if c == dcode:
+                dic, dds = ic2, ds2
+                break
+        days.append({
+            "label": f"{_WEATHER_DOW[wd.weekday()]} {wd.strftime('%d.%m')}",
+            "icon": dic,
+            "desc": dds,
+            "t_min": (daily.get("temperature_2m_min") or [None] * len(dates))[idx],
+            "t_max": (daily.get("temperature_2m_max") or [None] * len(dates))[idx],
+        })
+    now = {
+        "temp": cur.get("temperature_2m"),
+        "feels": cur.get("apparent_temperature"),
+        "desc": desc,
+        "icon": icon,
+        "wind": cur.get("wind_speed_10m"),
+        "humidity": cur.get("relative_humidity_2m"),
+    }
+    return {"now": now, "days": days}
+
+def _weather_snapshot(cache=None):
+    cache = cache or _weather_load_cache()
+    ok = bool(cache.get("ts"))
+    snap = {
+        "ok": ok,
+        "source": cache.get("source", ""),
+        "stale": False,
+        "place": WEATHER_PLACE_NAME,
+        "now": cache.get("now") or {},
+        "days": cache.get("days") or [],
+    }
+    if ok:
+        snap["updated_ts"] = cache.get("ts", 0)
+        snap["updated_str"] = _time.strftime("%H:%M", _time.localtime(cache.get("ts", 0)))
+        snap["stale"] = (_time.time() - cache.get("ts", 0)) > WEATHER_TTL_SECONDS
+    return snap
+
+def _weather_fetch(force=False):
+    cache = _weather_load_cache()
+    now_ts = _time.time()
+    today_s = date.today().isoformat()
+    if cache.get("date") != today_s:
+        cache["date"] = today_s
+        cache["count"] = 0
+    fresh = cache.get("ts") and (now_ts - cache.get("ts", 0)) < WEATHER_TTL_SECONDS
+    if cache.get("ts") and not force and fresh:
+        return _weather_snapshot(cache)
+    if cache.get("ts") and force and (now_ts - cache.get("last_call_ts", 0)) < WEATHER_FORCE_MIN_GAP:
+        return _weather_snapshot(cache)
+    if cache.get("ts") and cache.get("count", 0) >= WEATHER_MAX_CALLS_PER_DAY:
+        return _weather_snapshot(cache)
+    key, lat, lon = _weather_config()
+    data = None
+    source = ""
+    if key:
+        try:
+            data = _weather_from_yandex(key, lat, lon)
+            source = "yandex"
+        except Exception:
+            data = None
+    if data is None:
+        try:
+            data = _weather_from_open_meteo(lat, lon)
+            source = "open-meteo"
+        except Exception:
+            data = None
+    if data:
+        cache["ts"] = now_ts
+        cache["source"] = source
+        cache["date"] = today_s
+        cache["count"] = int(cache.get("count", 0)) + 1
+        cache["last_call_ts"] = now_ts
+        cache["now"] = data.get("now") or {}
+        cache["days"] = data.get("days") or []
+        _weather_save_cache(cache)
+    return _weather_snapshot(cache)
+
+@app.get("/api/weather")
+def api_weather(force: int = 0):
+    """Актуальная погода: Яндекс Погода (ключ yandex_weather_key) или open-meteo, кэш 30 мин."""
+    return _weather_fetch(force=bool(force))
+
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard_page(request: Request, db: Session = Depends(get_db)):
     from datetime import timedelta
@@ -664,6 +890,157 @@ def dashboard_page(request: Request, db: Session = Depends(get_db)):
             "pct": min(100, max(6, round((abs(val) / max_abs_acc) * 100))) if val != 0 else 0,
         })
 
+    # ===== Расширения дашборда v3 (16.12.2026) =====
+    # Строка «сегодня»
+    orders_today = [o for o in all_orders if o.created_date == today]
+    queued_orders = [o for o in all_orders if o.status == "Записан"]
+    payments_today = []
+    for o in all_orders:
+        for p in o.payments:
+            if p.pay_date == today:
+                payments_today.append(p)
+    payments_today_sum = round(sum((p.amount or 0.0) for p in payments_today), 2)
+    closed_today = [
+        o for o in all_orders
+        if o.status == "Оплачено" and (o.paid_date or o.created_date) == today
+    ]
+    paid_month_avg = round(paid_month_sum / len(paid_month_orders), 2) if paid_month_orders else 0
+
+    # График за 30 дней: 10 сегментов по 3 дня
+    chart30_days = []
+    _income30 = 0.0
+    _expense30 = 0.0
+    for seg in range(9, -1, -1):
+        end_day = today - timedelta(days=seg * 3)
+        start_day = end_day - timedelta(days=2)
+        inc = round(
+            sum(
+                t.amount
+                for t in all_txs
+                if t.tx_date and start_day <= t.tx_date <= end_day
+                and t.tx_type == "Приход" and t.category != "Перемещение ДДС"
+            ),
+            2,
+        )
+        exp = round(
+            sum(
+                t.amount
+                for t in all_txs
+                if t.tx_date and start_day <= t.tx_date <= end_day
+                and t.tx_type == "Расход" and t.category != "Перемещение ДДС"
+            ),
+            2,
+        )
+        _income30 += inc
+        _expense30 += exp
+        chart30_days.append({
+            "label": end_day.strftime("%d.%m"),
+            "date_str": f"{start_day.strftime('%d.%m')}\u2013{end_day.strftime('%d.%m')}",
+            "income": inc,
+            "expense": exp,
+            "is_today": seg == 0,
+        })
+    max_chart30 = max([1.0] + [max(d["income"], d["expense"]) for d in chart30_days])
+    for d in chart30_days:
+        d["inc_pct"] = max(4, round((d["income"] / max_chart30) * 100)) if d["income"] > 0 else 0
+        d["exp_pct"] = max(4, round((d["expense"] / max_chart30) * 100)) if d["expense"] > 0 else 0
+    chart30_income = round(_income30, 2)
+    chart30_expense = round(_expense30, 2)
+    chart30_net = round(_income30 - _expense30, 2)
+    chart30_avg_day = round(_income30 / 30.0, 2)
+    chart30_peak_label = max(chart30_days, key=lambda d: d["income"])["label"] if chart30_days else ""
+    chart30_last3 = chart30_days[-3:]
+
+    # Мини-канбан
+    def _mini_card(o):
+        return {
+            "id": o.id,
+            "car_model": o.car_model or "",
+            "car_number": o.car_number or "",
+            "client_name": o.client.name if o.client else "Частный клиент",
+            "total": o.client_total,
+            "remaining": round(max(0.0, o.client_total - o.advance_total), 2),
+        }
+    mini_board = {
+        "record": [_mini_card(o) for o in queued_orders[:3]],
+        "work": [_mini_card(o) for o in in_work_orders[:3]],
+        "wait": [_mini_card(o) for o in waiting_orders[:3]],
+    }
+    record_sum = round(sum(o.client_total for o in queued_orders), 2)
+    work_sum = round(sum(o.client_total for o in in_work_orders), 2)
+
+    # Календарь месяца: записи (ЗН создан в статусе «Записан»/«В работе») и оплаты
+    cal_marks = {}
+    def _cal_mark(d, key):
+        cell = cal_marks.setdefault(d, {})
+        cell[key] = cell.get(key, 0) + 1
+    for o in all_orders:
+        if o.status == "Записан" and o.created_date:
+            _cal_mark(o.created_date, "r")
+        elif o.status == "В работе" and o.created_date:
+            _cal_mark(o.created_date, "c")
+        if o.status == "Оплачено" and (o.paid_date or o.created_date):
+            _cal_mark(o.paid_date or o.created_date, "p")
+    calendar_cells = []
+    first_weekday = date(today.year, today.month, 1).weekday()
+    for _ in range(first_weekday):
+        calendar_cells.append({"d": None, "cls": "out", "r": 0, "c": 0, "p": 0})
+    days_in_month = _calmod.monthrange(today.year, today.month)[1]
+    for dnum in range(1, days_in_month + 1):
+        d = date(today.year, today.month, dnum)
+        marks = cal_marks.get(d, {})
+        cls = "we" if d.weekday() >= 5 else ""
+        if d == today:
+            cls = "today"
+        calendar_cells.append({"d": dnum, "cls": cls, "r": marks.get("r", 0), "c": marks.get("c", 0), "p": marks.get("p", 0)})
+    while len(calendar_cells) % 7 != 0:
+        calendar_cells.append({"d": None, "cls": "out", "r": 0, "c": 0, "p": 0})
+
+    # Мастера: ЗН в работе по мастерам
+    masters_load = []
+    if hasattr(models, "Master"):
+        all_masters = db.query(models.Master).filter(models.Master.is_active == True).all()  # noqa: E712
+        in_work_by_master = {}
+        for o in in_work_orders:
+            if o.master_id:
+                in_work_by_master.setdefault(o.master_id, []).append(o)
+        max_m = max([1] + [len(v) for v in in_work_by_master.values()])
+        for mst in all_masters:
+            lst = in_work_by_master.get(mst.id, [])
+            if not lst:
+                continue
+            masters_load.append({
+                "name": mst.name,
+                "cnt": len(lst),
+                "sum": round(sum(o.client_total for o in lst), 2),
+                "pct": min(100, max(8, round(len(lst) / max_m * 100))),
+            })
+        masters_load.sort(key=lambda x: x["cnt"], reverse=True)
+
+    debt_total_sum = round(sum(c.debt_total for c in debtor_clients), 2)
+    weather_snapshot = _weather_snapshot()
+
+    # ===== Заметки (17.12.2026) =====
+    try:
+        notes_rows = (
+            db.query(models.Note)
+            .order_by(models.Note.pinned.desc(), models.Note.done.asc(), models.Note.created_at.desc())
+            .limit(50)
+            .all()
+        )
+        notes = [
+            {
+                "id": n.id,
+                "text": n.text,
+                "done": bool(n.done),
+                "pinned": bool(n.pinned),
+                "created_str": n.created_at.strftime("%H:%M %d.%m") if n.created_at else "",
+            }
+            for n in notes_rows
+        ]
+    except Exception:
+        notes = []
+
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
@@ -689,6 +1066,28 @@ def dashboard_page(request: Request, db: Session = Depends(get_db)):
             "wh_sell_value": wh_sell_value,
             "wh_reorder_parts": wh_reorder_parts,
             "debtor_clients": debtor_clients,
+            "orders_today_count": len(orders_today),
+            "payments_today_sum": payments_today_sum,
+            "payments_today_count": len(payments_today),
+            "closed_today_count": len(closed_today),
+            "queued_count": len(queued_orders),
+            "queued_sum": record_sum,
+            "work_sum": work_sum,
+            "paid_month_avg": paid_month_avg,
+            "chart30_days": chart30_days,
+            "chart30_income": chart30_income,
+            "chart30_expense": chart30_expense,
+            "chart30_net": chart30_net,
+            "chart30_avg_day": chart30_avg_day,
+            "chart30_peak_label": chart30_peak_label,
+            "chart30_last3": chart30_last3,
+            "mini_board": mini_board,
+            "board_sums": {"record": record_sum, "work": work_sum, "wait": waiting_sum},
+            "calendar_cells": calendar_cells,
+            "masters_load": masters_load,
+            "debt_total_sum": debt_total_sum,
+            "weather": weather_snapshot,
+            "notes": notes,
         },
     )
 
@@ -714,6 +1113,82 @@ async def api_update_order_status(order_id: int, body: dict, db: Session = Depen
     }
 
 
+# ==================== ЗАМЕТКИ ДАШБОРДА ====================
+
+def _notes_payload(db: Session):
+    try:
+        rows = (
+            db.query(models.Note)
+            .order_by(models.Note.pinned.desc(), models.Note.done.asc(), models.Note.created_at.desc())
+            .limit(200)
+            .all()
+        )
+    except Exception:
+        return []
+    return [
+        {
+            "id": n.id,
+            "text": n.text,
+            "done": bool(n.done),
+            "pinned": bool(n.pinned),
+            "created_str": n.created_at.strftime("%H:%M %d.%m") if n.created_at else "",
+        }
+        for n in rows
+    ]
+
+
+@app.get("/api/notes")
+def api_notes_list(db: Session = Depends(get_db)):
+    return {"ok": True, "notes": _notes_payload(db)}
+
+
+@app.post("/api/notes")
+async def api_notes_add(body: dict, db: Session = Depends(get_db)):
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"ok": False, "error": "Текст заметки пустой"}
+    if len(text) > 300:
+        text = text[:300]
+    db.add(models.Note(text=text))
+    db.commit()
+    return {"ok": True, "notes": _notes_payload(db)}
+
+
+@app.post("/api/notes/{note_id}/toggle")
+async def api_notes_toggle(note_id: int, db: Session = Depends(get_db)):
+    note = db.query(models.Note).filter(models.Note.id == note_id).first()
+    if not note:
+        return {"ok": False, "error": "Заметка не найдена"}
+    note.done = not note.done
+    db.commit()
+    return {"ok": True, "notes": _notes_payload(db)}
+
+
+@app.post("/api/notes/{note_id}/pin")
+async def api_notes_pin(note_id: int, db: Session = Depends(get_db)):
+    note = db.query(models.Note).filter(models.Note.id == note_id).first()
+    if not note:
+        return {"ok": False, "error": "Заметка не найдена"}
+    note.pinned = not note.pinned
+    db.commit()
+    return {"ok": True, "notes": _notes_payload(db)}
+
+
+@app.delete("/api/notes/{note_id}")
+async def api_notes_delete(note_id: int, db: Session = Depends(get_db)):
+    note = db.query(models.Note).filter(models.Note.id == note_id).first()
+    if not note:
+        return {"ok": False, "error": "Заметка не найдена"}
+    db.delete(note)
+    db.commit()
+    return {"ok": True, "notes": _notes_payload(db)}
+
+
+@app.post("/api/notes/clear-done")
+async def api_notes_clear_done(db: Session = Depends(get_db)):
+    db.query(models.Note).filter(models.Note.done == True).delete(synchronize_session=False)  # noqa: E712
+    db.commit()
+    return {"ok": True, "notes": _notes_payload(db)}
 
 # ==================== КЛИЕНТЫ И АВТОПАРК ====================
 
