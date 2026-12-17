@@ -80,6 +80,7 @@
     <button type="button" class="btn btn-secondary" onclick="openSmartImportModal()">📥 Импорт</button>
     <button type="button" class="btn btn-secondary" onclick="openImportHistoryModal()">↺ Импорты</button>
     <a href="/warehouse/print?mode={{ filter_mode }}" target="_blank" class="btn btn-secondary">🖨 Печать</a>
+    <a href="/warehouse/inventory" class="btn btn-secondary" title="Режим инвентаризации: сверка фактических остатков с учётом и корректировка остатков одним действием">📋 Инвентаризация</a>
   </div>
 </div>
 
@@ -244,6 +245,7 @@
       <tr {% if p.needs_reorder %}style="background:rgba(239,68,68,0.08);"{% endif %}>
         <td style="text-align:center;">
           <form method="post" action="/warehouse/{{ p.id }}/toggle-control" style="margin:0;">
+            <input type="hidden" name="ret_mode" value="{{ filter_mode or '' }}"><input type="hidden" name="ret_q" value="{{ search_q or '' }}"><input type="hidden" name="ret_cat" value="{{ current_category or '' }}">
             <button type="submit" class="btn btn-secondary btn-sm" style="padding:3px 8px; {% if p.is_controlled %}color:#fde047; border-color:rgba(253,224,71,0.45);{% endif %}" title="{% if p.is_controlled %}Снять с контроля{% else %}Взять на контроль{% endif %}">
               {% if p.is_controlled %}★{% else %}☆{% endif %}
             </button>
@@ -285,6 +287,7 @@
       <tr id="wo-{{ p.id }}" style="display:none; background:rgba(239,68,68,0.05);">
         <td colspan="6" style="padding:12px 14px;">
           <form method="post" action="/warehouse/{{ p.id }}/writeoff" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
+            <input type="hidden" name="ret_mode" value="{{ filter_mode or '' }}"><input type="hidden" name="ret_q" value="{{ search_q or '' }}"><input type="hidden" name="ret_cat" value="{{ current_category or '' }}">
             <div><label>Дата списания</label><input type="date" name="move_date" value="{{ today }}" required></div>
             <div><label>Кол-во ({{ p.unit }})</label><input type="number" step="any" min="0.1" name="quantity" value="1" required style="width:110px;"></div>
             <div style="flex:1; min-width:200px;"><label>Причина списания</label><input type="text" name="comment" placeholder="На нужды сервиса / брак / инвентаризация"></div>
@@ -366,6 +369,7 @@
       <button type="button" class="btn btn-secondary btn-sm" onclick="closeReceiveModal()">×</button>
     </div>
     <form method="post" action="/warehouse/receive">
+      <input type="hidden" name="ret_mode" value="{{ filter_mode or '' }}"><input type="hidden" name="ret_q" value="{{ search_q or '' }}"><input type="hidden" name="ret_cat" value="{{ current_category or '' }}">
       <div class="form-grid">
         <div style="grid-column: 1 / -1;">
           <label>Пополнить существующий товар (или оставить пустым для нового)</label>
@@ -500,6 +504,7 @@
       <button type="button" class="btn btn-secondary btn-sm" onclick="closeEditPart()">×</button>
     </div>
     <form id="edit-part-form" method="post">
+      <input type="hidden" name="ret_mode" value="{{ filter_mode or '' }}"><input type="hidden" name="ret_q" value="{{ search_q or '' }}"><input type="hidden" name="ret_cat" value="{{ current_category or '' }}">
       <div class="form-grid" style="margin-bottom:10px;">
         <div><label>Внутренний номер</label><input type="text" name="internal_code" id="edit-part-internal-code"></div>
         <div><label>Артикул производителя</label><input type="text" name="sku" id="edit-part-sku"></div>

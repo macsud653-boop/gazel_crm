@@ -1528,6 +1528,23 @@ def _read_xlsx_rows(raw_bytes: bytes) -> List[List[str]]:
     return rows_out
 
 
+def _warehouse_redirect(ret_mode: str = "", ret_q: str = "", ret_cat: str = "", msg: str = "", err: str = ""):
+    """Редирект на склад с сохранением текущего режима списка (фильтр/поиск/категория)."""
+    params = []
+    if ret_mode.strip():
+        params.append(("filter_mode", ret_mode.strip()))
+    if ret_q.strip():
+        params.append(("q", ret_q.strip()))
+    if ret_cat.strip():
+        params.append(("category", ret_cat.strip()))
+    if msg:
+        params.append(("msg", msg))
+    if err:
+        params.append(("err", err))
+    url = "/warehouse" + (f"?{urlencode(params)}" if params else "")
+    return RedirectResponse(url=url, status_code=303)
+
+
 @app.get("/warehouse", response_class=HTMLResponse)
 def warehouse_page(
     request: Request,
@@ -1670,11 +1687,14 @@ def warehouse_receive(
     record_dds: Optional[str] = Form(None),
     dds_account: str = Form("Расчетный счет"),
     comment: str = Form(""),
+    ret_mode: str = Form(""),
+    ret_q: str = Form(""),
+    ret_cat: str = Form(""),
     db: Session = Depends(get_db),
 ):
     qty = round(float(quantity or 0.0), 3)
     if qty <= 0:
-        return RedirectResponse(url=f"/warehouse?{urlencode({'err': 'Количество прихода должно быть больше 0'})}", status_code=303)
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Количество прихода должно быть больше 0")
 
     part = None
     if existing_part_id and existing_part_id.isdigit():
@@ -1693,7 +1713,7 @@ def warehouse_receive(
 
     if not part:
         if not name.strip():
-            return RedirectResponse(url=f"/warehouse?{urlencode({'err': 'Укажите наименование товара или выберите позицию из списка'})}", status_code=303)
+            return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Укажите наименование товара или выберите позицию из списка")
         final_int_code = internal_code.strip().upper() or generate_internal_code(db)
         part = models.Part(
             internal_code=final_int_code,
@@ -1765,7 +1785,7 @@ def warehouse_receive(
         comment=comment.strip(),
     ))
     db.commit()
-    return RedirectResponse(url=f"/warehouse?{urlencode({'msg': f'Приход оформлен: {part.name} (+{format_qty(qty)} {part.unit})'})}", status_code=303)
+    return _warehouse_redirect(ret_mode, ret_q, ret_cat, msg=f"Приход оформлен: {part.name} (+{format_qty(qty)} {part.unit})")
 
 
 @app.post("/warehouse/{part_id}/edit")
@@ -1784,22 +1804,25 @@ def warehouse_edit_part(
     last_supply_date: str = Form(""),
     last_invoice_number: str = Form(""),
     location: str = Form(""),
+    ret_mode: str = Form(""),
+    ret_q: str = Form(""),
+    ret_cat: str = Form(""),
     db: Session = Depends(get_db),
 ):
     part = db.query(models.Part).filter(models.Part.id == part_id).first()
     if not part:
-        return RedirectResponse(url="/warehouse?err=" + urllib.parse.quote("Товар не найден"), status_code=303)
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Товар не найден")
 
     name_clean = name.strip()
     unit_clean = unit.strip()
     if not name_clean:
-        return RedirectResponse(url="/warehouse?err=" + urllib.parse.quote("Укажите наименование товара"), status_code=303)
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Укажите наименование товара")
     if not unit_clean:
-        return RedirectResponse(url="/warehouse?err=" + urllib.parse.quote("Укажите единицу измерения"), status_code=303)
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Укажите единицу измерения")
     if category not in models.PART_CATEGORIES:
-        return RedirectResponse(url="/warehouse?err=" + urllib.parse.quote("Выберите корректную категорию"), status_code=303)
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Выберите корректную категорию")
     if quantity < 0 or min_quantity < 0 or buy_price < 0 or sell_price < 0:
-        return RedirectResponse(url="/warehouse?err=" + urllib.parse.quote("Количество и цены не могут быть отрицательными"), status_code=303)
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Количество и цены не могут быть отрицательными")
 
     internal_clean = internal_code.strip().upper()
     sku_clean = sku.strip().upper()
@@ -1810,7 +1833,7 @@ def warehouse_edit_part(
             .first()
         )
         if duplicate_code:
-            return RedirectResponse(url="/warehouse?err=" + urllib.parse.quote("Внутренний номер уже используется"), status_code=303)
+            return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Внутренний номер уже используется")
     if sku_clean:
         duplicate_sku = (
             db.query(models.Part)
@@ -1818,7 +1841,7 @@ def warehouse_edit_part(
             .first()
         )
         if duplicate_sku:
-            return RedirectResponse(url="/warehouse?err=" + urllib.parse.quote("Артикул производителя уже используется"), status_code=303)
+            return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Артикул производителя уже используется")
 
     part.internal_code = internal_clean or part.internal_code or generate_internal_code(db)
     part.sku = sku_clean
@@ -1838,18 +1861,18 @@ def warehouse_edit_part(
     part.last_invoice_number = last_invoice_number.strip()
     part.location = location.strip()
     db.commit()
-    return RedirectResponse(url="/warehouse?msg=" + urllib.parse.quote("Изменения товара сохранены"), status_code=303)
+    return _warehouse_redirect(ret_mode, ret_q, ret_cat, msg="Изменения товара сохранены")
 
 
 @app.post("/warehouse/{part_id}/toggle-control")
-def warehouse_toggle_control(part_id: int, db: Session = Depends(get_db)):
+def warehouse_toggle_control(part_id: int, ret_mode: str = Form(""), ret_q: str = Form(""), ret_cat: str = Form(""), db: Session = Depends(get_db)):
     part = db.query(models.Part).filter(models.Part.id == part_id).first()
     if part:
         part.is_controlled = not bool(part.is_controlled)
         if part.is_controlled and (part.min_quantity or 0.0) <= 0:
             part.min_quantity = 1.0
         db.commit()
-    return RedirectResponse(url="/warehouse", status_code=303)
+    return _warehouse_redirect(ret_mode, ret_q, ret_cat)
 
 
 @app.post("/warehouse/{part_id}/writeoff")
@@ -1858,6 +1881,9 @@ def warehouse_writeoff(
     move_date: date = Form(...),
     quantity: float = Form(...),
     comment: str = Form(""),
+    ret_mode: str = Form(""),
+    ret_q: str = Form(""),
+    ret_cat: str = Form(""),
     db: Session = Depends(get_db),
 ):
     part = db.query(models.Part).filter(models.Part.id == part_id).first()
@@ -1874,7 +1900,7 @@ def warehouse_writeoff(
             comment=comment.strip() or "Ручное списание со склада",
         ))
         db.commit()
-    return RedirectResponse(url="/warehouse", status_code=303)
+    return _warehouse_redirect(ret_mode, ret_q, ret_cat)
 
 
 @app.post("/warehouse/{part_id}/delete")
@@ -1883,13 +1909,10 @@ def warehouse_delete_part(part_id: int, db: Session = Depends(get_db)):
     if part:
         used_in_orders = db.query(models.OrderItem).filter(models.OrderItem.part_id == part.id).count()
         if used_in_orders > 0:
-            return RedirectResponse(
-                url=f"/warehouse?{urlencode({'err': 'Нельзя удалить позицию, которая уже привязана к заказ-нарядам'})}",
-                status_code=303,
-            )
+            return _warehouse_redirect(err="Нельзя удалить позицию, которая уже привязана к заказ-нарядам")
         db.delete(part)
         db.commit()
-    return RedirectResponse(url="/warehouse", status_code=303)
+    return _warehouse_redirect()
 
 
 @app.post("/warehouse/import")
@@ -1910,14 +1933,14 @@ async def warehouse_import(file: UploadFile = File(...), db: Session = Depends(g
                 except UnicodeDecodeError:
                     continue
             if text_data is None:
-                return RedirectResponse(url=f"/warehouse?{urlencode({'err': 'Не удалось прочитать кодировку файла'})}", status_code=303)
+                return _warehouse_redirect(err="Не удалось прочитать кодировку файла")
             delim = ";" if text_data.count(";") >= text_data.count(",") else ","
             rows = list(csv.reader(io.StringIO(text_data), delimiter=delim))
     except Exception as e:
-        return RedirectResponse(url=f"/warehouse?{urlencode({'err': f'Ошибка чтения файла: {e}'})}", status_code=303)
+        return _warehouse_redirect(err=f"Ошибка чтения файла: {e}")
 
     if len(rows) < 2:
-        return RedirectResponse(url=f"/warehouse?{urlencode({'err': 'Файл пуст или не содержит строк данных'})}", status_code=303)
+        return _warehouse_redirect(err="Файл пуст или не содержит строк данных")
 
     header = [c.strip().lower() for c in rows[0]]
 
@@ -1986,7 +2009,111 @@ async def warehouse_import(file: UploadFile = File(...), db: Session = Depends(g
         imported += 1
 
     db.commit()
-    return RedirectResponse(url=f"/warehouse?{urlencode({'msg': f'Импортировано позиций: {imported}'})}", status_code=303)
+    return _warehouse_redirect(msg=f"Импортировано позиций: {imported}")
+
+
+@app.get("/warehouse/inventory", response_class=HTMLResponse)
+def warehouse_inventory_page(
+    request: Request,
+    msg: str = "",
+    err: str = "",
+    db: Session = Depends(get_db),
+):
+    parts = db.query(models.Part).order_by(models.Part.name.asc()).all()
+    rows = [
+        {
+            "id": p.id,
+            "internal_code": p.internal_code or "",
+            "sku": p.sku or "",
+            "name": p.name,
+            "category": p.category or "Запчасти",
+            "unit": p.unit or "шт",
+            "quantity": round(p.quantity or 0.0, 3),
+            "buy_price": p.buy_price or 0.0,
+        }
+        for p in parts
+    ]
+    return templates.TemplateResponse(
+        request=request,
+        name="inventory.html",
+        context={
+            "page_title": "Инвентаризация склада",
+            "active": "warehouse",
+            "rows": rows,
+            "parts_count": len(rows),
+            "total_units": round(sum(r["quantity"] for r in rows if r["quantity"] > 0), 2),
+            "total_buy_value": round(sum(r["quantity"] * r["buy_price"] for r in rows if r["quantity"] > 0), 2),
+            "inv_date_str": date.today().strftime("%d.%m.%Y"),
+            "msg": msg,
+            "err": err,
+        },
+    )
+
+
+@app.post("/warehouse/inventory/apply")
+async def warehouse_inventory_apply(request: Request, db: Session = Depends(get_db)):
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    items = payload.get("items") or []
+    applied = 0
+    written_off = 0.0
+    added = 0.0
+    sum_writeoff = 0.0
+    sum_added = 0.0
+    errors: List[str] = []
+    today = date.today()
+    for it in items:
+        try:
+            pid = int(it.get("id"))
+            fact = round(float(it.get("fact") or 0.0), 3)
+        except (TypeError, ValueError):
+            continue
+        part = db.query(models.Part).filter(models.Part.id == pid).first()
+        if not part:
+            errors.append(f"Позиция #{pid} не найдена")
+            continue
+        if fact < 0:
+            errors.append(f"{part.name}: фактическое количество не может быть отрицательным")
+            continue
+        old_qty = round(part.quantity or 0.0, 3)
+        diff = round(fact - old_qty, 3)
+        if abs(diff) < 0.0005:
+            continue
+        part.quantity = fact
+        if diff < 0:
+            move_type = "Списание"
+            qty = -diff
+            comment = f"Инвентаризация {today.strftime('%d.%m.%Y')}: недостача (учёт {format_qty(old_qty)} → факт {format_qty(fact)})"
+            written_off += qty
+            sum_writeoff += qty * (part.buy_price or 0.0)
+        else:
+            move_type = "Приход"
+            qty = diff
+            comment = f"Инвентаризация {today.strftime('%d.%m.%Y')}: излишек (учёт {format_qty(old_qty)} → факт {format_qty(fact)})"
+            added += qty
+            sum_added += qty * (part.buy_price or 0.0)
+        db.add(models.StockMovement(
+            part_id=part.id,
+            move_date=today,
+            move_type=move_type,
+            quantity=qty,
+            buy_price=part.buy_price or 0.0,
+            sell_price=part.sell_price or 0.0,
+            comment=comment,
+        ))
+        applied += 1
+    db.commit()
+    return {
+        "ok": True,
+        "applied": applied,
+        "written_off": round(written_off, 3),
+        "added": round(added, 3),
+        "sum_writeoff": round(sum_writeoff, 2),
+        "sum_added": round(sum_added, 2),
+        "errors": errors[:10],
+    }
 
 
 @app.get("/warehouse/print", response_class=HTMLResponse)
