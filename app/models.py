@@ -270,3 +270,14 @@ class Note(Base):
     done = Column(Boolean, default=False)
     pinned = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.now)
+
+
+class ServiceWork(Base):
+    __tablename__ = "service_works"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False, index=True)      # Наименование работы
+    category = Column(String, default="Работы")             # Группа (секция прайса)
+    price = Column(Float, default=0.0)                      # Цена по прайсу
+    unit = Column(String, default="усл")                    # Единица (усл / нормо-час / шт)
+    notes = Column(String, default="")                      # Примечание

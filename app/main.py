@@ -107,6 +107,24 @@ def migrate_db():
 
 migrate_db()
 
+
+def _ensure_schema():
+    """Гарантирует наличие всех таблиц текущих моделей в gazel.db.
+
+    Самовосстановление: если база была восстановлена или подменена старой
+    копией (без новых таблиц) — недостающие таблицы создаются на месте.
+    """
+    try:
+        with engine.connect() as conn:
+            have = {row[0] for row in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
+        missing = [t for t in models.Base.metadata.tables if t not in have]
+        if missing:
+            Base.metadata.create_all(bind=engine)
+            print("[БАЗА] Созданы отсутствующие таблицы: " + ", ".join(sorted(missing)))
+    except Exception as e:
+        print("[БАЗА] Ошибка проверки таблиц: " + str(e))
+
+
 app = FastAPI(title="ГазельСервисСпб CRM")
 _base_dir = Path(getattr(_sys, "_MEIPASS", "."))
 app.mount("/static", StaticFiles(directory=str(_base_dir / "app" / "static"), check_dir=False), name="static")
@@ -354,6 +372,7 @@ def compute_master_stats(master: models.Master, selected_year: str, selected_mon
 
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
+    _ensure_schema()
     path = request.url.path
     public_paths = ("/login", "/register", "/static", "/sync")
     request.state.user = None
@@ -1910,6 +1929,7 @@ def warehouse_delete_part(part_id: int, db: Session = Depends(get_db)):
         used_in_orders = db.query(models.OrderItem).filter(models.OrderItem.part_id == part.id).count()
         if used_in_orders > 0:
             return _warehouse_redirect(err="Нельзя удалить позицию, которая уже привязана к заказ-нарядам")
+        db.query(models.StockMovement).filter(models.StockMovement.part_id == part.id).delete()
         db.delete(part)
         db.commit()
     return _warehouse_redirect()
@@ -2058,6 +2078,8 @@ async def warehouse_inventory_apply(request: Request, db: Session = Depends(get_
         payload = {}
     items = payload.get("items") or []
     applied = 0
+    deleted = 0
+    kept_by_orders: List[str] = []
     written_off = 0.0
     added = 0.0
     sum_writeoff = 0.0
@@ -2079,6 +2101,32 @@ async def warehouse_inventory_apply(request: Request, db: Session = Depends(get_
             continue
         old_qty = round(part.quantity or 0.0, 3)
         diff = round(fact - old_qty, 3)
+        if fact == 0.0:
+            if old_qty <= 0.0:
+                continue
+            used_in_orders = db.query(models.OrderItem).filter(models.OrderItem.part_id == part.id).count()
+            if used_in_orders > 0:
+                kept_by_orders.append(part.name)
+                part.quantity = 0.0
+                written_off += old_qty
+                sum_writeoff += old_qty * (part.buy_price or 0.0)
+                db.add(models.StockMovement(
+                    part_id=part.id,
+                    move_date=today,
+                    move_type="Списание",
+                    quantity=old_qty,
+                    buy_price=part.buy_price or 0.0,
+                    sell_price=part.sell_price or 0.0,
+                    comment=f"Инвентаризация {today.strftime('%d.%m.%Y')}: обнулена (учёт {format_qty(old_qty)} → 0), осталась в базе — привязана к заказ-нарядам",
+                ))
+                applied += 1
+            else:
+                db.query(models.StockMovement).filter(models.StockMovement.part_id == part.id).delete()
+                db.delete(part)
+                deleted += 1
+                written_off += old_qty
+                sum_writeoff += old_qty * (part.buy_price or 0.0)
+            continue
         if abs(diff) < 0.0005:
             continue
         part.quantity = fact
@@ -2108,6 +2156,8 @@ async def warehouse_inventory_apply(request: Request, db: Session = Depends(get_
     return {
         "ok": True,
         "applied": applied,
+        "deleted": deleted,
+        "kept_by_orders": kept_by_orders[:10],
         "written_off": round(written_off, 3),
         "added": round(added, 3),
         "sum_writeoff": round(sum_writeoff, 2),
@@ -2141,6 +2191,358 @@ def warehouse_print(request: Request, mode: str = "all", db: Session = Depends(g
         context={
             "parts": parts,
             "title_suffix": title_suffix,
+            "today_str": date.today().strftime("%d.%m.%Y"),
+        },
+    )
+
+
+
+# ==================== СПРАВОЧНИК: НОМЕНКЛАТУРА И ПРАЙС РАБОТ ====================
+
+def _catalog_redirect(msg: str = "", err: str = "") -> RedirectResponse:
+    params = {}
+    if msg:
+        params["msg"] = msg
+    if err:
+        params["err"] = err
+    return RedirectResponse("/catalog" + (("?" + urlencode(params)) if params else ""), status_code=303)
+
+
+@app.get("/catalog", response_class=HTMLResponse)
+def catalog_page(request: Request, msg: str = "", err: str = "", db: Session = Depends(get_db)):
+    parts = db.query(models.Part).order_by(models.Part.name.asc()).all()
+    works = db.query(models.ServiceWork).order_by(models.ServiceWork.category.asc(), models.ServiceWork.name.asc()).all()
+    work_categories = sorted({(w.category or "").strip() for w in works if (w.category or "").strip()} | {"Работы"})
+    return templates.TemplateResponse(
+        request=request,
+        name="catalog.html",
+        context={
+            "page_title": "Справочник",
+            "active": "catalog",
+            "parts": parts,
+            "works": works,
+            "categories": models.PART_CATEGORIES,
+            "work_categories": work_categories,
+            "msg": msg,
+            "err": err,
+        },
+    )
+
+
+@app.post("/catalog/works/add")
+def catalog_work_add(name: str = Form(""), category: str = Form(""), price: str = Form(""),
+                     unit: str = Form("усл"), notes: str = Form(""), db: Session = Depends(get_db)):
+    w_name = (name or "").strip()
+    if not w_name:
+        return _catalog_redirect(err="Укажите наименование работы")
+    w_price = _parse_float(price)
+    if w_price < 0:
+        return _catalog_redirect(err="Цена не может быть отрицательной")
+    db.add(models.ServiceWork(
+        name=w_name,
+        category=(category or "").strip() or "Работы",
+        price=w_price,
+        unit=(unit or "").strip() or "усл",
+        notes=(notes or "").strip(),
+    ))
+    db.commit()
+    return _catalog_redirect(msg=f"Работа «{w_name}» добавлена в прайс")
+
+
+@app.post("/catalog/works/{work_id}/edit")
+def catalog_work_edit(work_id: int, name: str = Form(""), category: str = Form(""), price: str = Form(""),
+                      unit: str = Form("усл"), notes: str = Form(""), db: Session = Depends(get_db)):
+    work = db.query(models.ServiceWork).filter(models.ServiceWork.id == work_id).first()
+    if not work:
+        return _catalog_redirect(err="Работа не найдена")
+    w_name = (name or "").strip()
+    if not w_name:
+        return _catalog_redirect(err="Укажите наименование работы")
+    w_price = _parse_float(price)
+    if w_price < 0:
+        return _catalog_redirect(err="Цена не может быть отрицательной")
+    work.name = w_name
+    work.category = (category or "").strip() or "Работы"
+    work.price = w_price
+    work.unit = (unit or "").strip() or "усл"
+    work.notes = (notes or "").strip()
+    db.commit()
+    return _catalog_redirect(msg="Изменения работы сохранены")
+
+
+@app.post("/catalog/works/{work_id}/delete")
+def catalog_work_delete(work_id: int, db: Session = Depends(get_db)):
+    work = db.query(models.ServiceWork).filter(models.ServiceWork.id == work_id).first()
+    if work:
+        db.delete(work)
+        db.commit()
+        return _catalog_redirect(msg=f"Работа «{work.name}» удалена из прайса")
+    return _catalog_redirect(err="Работа не найдена")
+
+
+@app.post("/catalog/parts/add")
+def catalog_part_add(name: str = Form(""), sku: str = Form(""), category: str = Form(""),
+                     unit: str = Form("шт"), db: Session = Depends(get_db)):
+    p_name = (name or "").strip()
+    if not p_name:
+        return _catalog_redirect(err="Укажите наименование товара")
+    p_sku = (sku or "").strip().upper()
+    if p_sku and db.query(models.Part).filter(models.Part.sku == p_sku).first():
+        return _catalog_redirect(err=f"Артикул производителя «{p_sku}» уже используется")
+    cat = (category or "").strip()
+    if cat and cat not in models.PART_CATEGORIES:
+        return _catalog_redirect(err="Выберите корректную категорию")
+    db.add(models.Part(
+        internal_code=generate_internal_code(db),
+        sku=p_sku,
+        name=p_name,
+        category=cat or "Запчасти",
+        unit=(unit or "").strip() or "шт",
+        quantity=0.0,
+        buy_price=0.0,
+        sell_price=0.0,
+    ))
+    db.commit()
+    return _catalog_redirect(msg=f"Товар «{p_name}» добавлен в справочник (остаток 0 — приход оформляется на складе)")
+
+
+@app.post("/catalog/parts/{part_id}/edit")
+def catalog_part_edit(part_id: int, name: str = Form(""), sku: str = Form(""), category: str = Form(""),
+                      unit: str = Form("шт"), db: Session = Depends(get_db)):
+    part = db.query(models.Part).filter(models.Part.id == part_id).first()
+    if not part:
+        return _catalog_redirect(err="Товар не найден")
+    p_name = (name or "").strip()
+    if not p_name:
+        return _catalog_redirect(err="Укажите наименование товара")
+    p_sku = (sku or "").strip().upper()
+    if p_sku:
+        dup = db.query(models.Part).filter(models.Part.sku == p_sku, models.Part.id != part_id).first()
+        if dup:
+            return _catalog_redirect(err=f"Артикул производителя «{p_sku}» уже используется ({dup.internal_code or ''} {dup.name})".strip())
+    cat = (category or "").strip()
+    if cat and cat not in models.PART_CATEGORIES:
+        return _catalog_redirect(err="Выберите корректную категорию")
+    part.name = p_name
+    part.sku = p_sku
+    if cat:
+        part.category = cat
+    part.unit = (unit or "").strip() or (part.unit or "шт")
+    db.commit()
+    return _catalog_redirect(msg="Изменения товара сохранены")
+
+
+@app.post("/catalog/import/parts")
+async def catalog_import_parts(file: UploadFile = File(...), update_existing: str = Form("0"),
+                               db: Session = Depends(get_db)):
+    raw = await file.read()
+    filename = (file.filename or "").lower()
+    rows: List[List[str]] = []
+    try:
+        if filename.endswith(".xlsx"):
+            rows = _read_xlsx_rows(raw)
+        else:
+            text_data = None
+            for enc in ("utf-8-sig", "cp1251", "utf-8"):
+                try:
+                    text_data = raw.decode(enc)
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if text_data is None:
+                return _catalog_redirect(err="Не удалось прочитать кодировку файла")
+            delim = ";" if text_data.count(";") >= text_data.count(",") else ","
+            rows = list(csv.reader(io.StringIO(text_data), delimiter=delim))
+    except Exception as e:
+        return _catalog_redirect(err=f"Ошибка чтения файла: {e}")
+
+    if len(rows) < 2:
+        return _catalog_redirect(err="Файл пуст или не содержит строк данных")
+
+    header = [c.strip().lower() for c in rows[0]]
+
+    def find_col(keywords, default_idx):
+        for idx, h in enumerate(header):
+            if any(k in h for k in keywords):
+                return idx
+        return default_idx
+
+    idx_sku = find_col(["артикул", "sku"], 0)
+    idx_name = find_col(["наимен", "назван", "товар", "запчаст"], 1)
+    idx_unit = find_col(["ед. изм", "единиц", "измер"], 4)
+    idx_type = find_col(["тип номенклатуры", "вид номенклатуры", "тип", "группа", "категория"], 5)
+
+    update_ex = str(update_existing) == "1"
+
+    type_map = {"шины": "Шины и диски", "шина": "Шины и диски", "товар": "Запчасти",
+                "комплект": "Запчасти", "масло": "Масла и жидкости", "масла": "Масла и жидкости",
+                "фильтр": "Фильтры", "фильтры": "Фильтры", "расходник": "Расходники", "расходники": "Расходники"}
+
+    used_codes = {(row[0] or "").strip().upper() for row in db.query(models.Part.internal_code).all() if row[0]}
+    next_num = db.query(models.Part).count() + 1
+
+    def next_code():
+        nonlocal next_num
+        while True:
+            candidate = f"ГЗ-{next_num:04d}"
+            next_num += 1
+            if candidate not in used_codes:
+                used_codes.add(candidate)
+                return candidate
+
+    created = 0
+    updated = 0
+    skipped = 0
+    for r in rows[1:]:
+        if not r:
+            continue
+        r_name = r[idx_name].strip() if 0 <= idx_name < len(r) else ""
+        r_sku = r[idx_sku].strip().upper() if 0 <= idx_sku < len(r) else ""
+        if not r_name and not r_sku:
+            skipped += 1
+            continue
+        if not r_name:
+            r_name = f"Позиция без названия ({r_sku})" if r_sku else ""
+            if not r_name:
+                skipped += 1
+                continue
+        r_unit = r[idx_unit].strip() if 0 <= idx_unit < len(r) else ""
+        r_type = r[idx_type].strip() if 0 <= idx_type < len(r) else ""
+        if r_type and r_type in models.PART_CATEGORIES:
+            cat = r_type
+        elif r_type:
+            for kw, mapped in type_map.items():
+                if kw in r_type.lower():
+                    cat = mapped
+                    break
+            else:
+                cat = ""
+        else:
+            cat = ""
+
+        existing = None
+        if r_sku:
+            existing = db.query(models.Part).filter(models.Part.sku == r_sku).first()
+        if existing:
+            if not update_ex:
+                skipped += 1
+                continue
+            existing.name = r_name
+            if cat:
+                existing.category = cat
+            if r_unit:
+                existing.unit = r_unit
+            updated += 1
+        else:
+            db.add(models.Part(
+                internal_code=next_code(),
+                sku=r_sku,
+                name=r_name,
+                category=cat or "Запчасти",
+                unit=r_unit or "шт",
+                quantity=0.0,
+                buy_price=0.0,
+                sell_price=0.0,
+            ))
+            created += 1
+    db.commit()
+    extra = f", обновлено {updated}" if updated else ""
+    if skipped:
+        extra += f", пропущено {skipped}"
+    return _catalog_redirect(msg=f"Импорт номенклатуры: добавлено {created}{extra}")
+
+
+@app.post("/catalog/import/works")
+async def catalog_import_works(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    raw = await file.read()
+    filename = (file.filename or "").lower()
+    rows: List[List[str]] = []
+    try:
+        if filename.endswith(".xlsx"):
+            rows = _read_xlsx_rows(raw)
+        else:
+            text_data = None
+            for enc in ("utf-8-sig", "cp1251", "utf-8"):
+                try:
+                    text_data = raw.decode(enc)
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if text_data is None:
+                return _catalog_redirect(err="Не удалось прочитать кодировку файла")
+            delim = ";" if text_data.count(";") >= text_data.count(",") else ","
+            rows = list(csv.reader(io.StringIO(text_data), delimiter=delim))
+    except Exception as e:
+        return _catalog_redirect(err=f"Ошибка чтения файла: {e}")
+
+    if len(rows) < 2:
+        return _catalog_redirect(err="Файл пуст или не содержит строк данных")
+
+    header = [c.strip().lower() for c in rows[0]]
+
+    def find_col(keywords, default_idx):
+        for idx, h in enumerate(header):
+            if any(k in h for k in keywords):
+                return idx
+        return default_idx
+
+    idx_name = find_col(["наимен", "назван", "работа", "услуга"], 0)
+    idx_price = find_col(["цена", "стоимост", "price"], 1)
+    idx_cat = find_col(["группа", "категория", "тип", "раздел"], 2)
+    idx_unit = find_col(["ед. изм", "единиц", "измер", "ед "], 3)
+
+    works_map = {(w.name or "").strip().lower(): w for w in db.query(models.ServiceWork).all()}
+    created = 0
+    updated = 0
+    skipped = 0
+    for r in rows[1:]:
+        if not r:
+            continue
+        r_name = r[idx_name].strip() if 0 <= idx_name < len(r) else ""
+        if not r_name:
+            skipped += 1
+            continue
+        r_price = _parse_float(r[idx_price]) if 0 <= idx_price < len(r) else 0.0
+        r_cat = r[idx_cat].strip() if 0 <= idx_cat < len(r) else ""
+        r_unit = r[idx_unit].strip() if 0 <= idx_unit < len(r) else ""
+        existing = works_map.get(r_name.lower())
+        if existing:
+            if r_price > 0:
+                existing.price = r_price
+            if r_cat:
+                existing.category = r_cat
+            if r_unit:
+                existing.unit = r_unit
+            updated += 1
+        else:
+            db.add(models.ServiceWork(
+                name=r_name,
+                category=r_cat or "Работы",
+                price=max(0.0, r_price),
+                unit=r_unit or "усл",
+            ))
+            created += 1
+    db.commit()
+    extra = f", обновлено {updated}" if updated else ""
+    if skipped:
+        extra += f", пропущено {skipped}"
+    return _catalog_redirect(msg=f"Импорт прайса работ: добавлено {created}{extra}")
+
+
+@app.get("/catalog/print", response_class=HTMLResponse)
+def catalog_print(request: Request, mode: str = "all", db: Session = Depends(get_db)):
+    parts = db.query(models.Part).order_by(models.Part.name.asc()).all()
+    works = db.query(models.ServiceWork).order_by(models.ServiceWork.category.asc(), models.ServiceWork.name.asc()).all()
+    if mode == "parts":
+        works = []
+    elif mode == "works":
+        parts = []
+    return templates.TemplateResponse(
+        request=request,
+        name="print_catalog.html",
+        context={
+            "parts": parts,
+            "works": works,
             "today_str": date.today().strftime("%d.%m.%Y"),
         },
     )

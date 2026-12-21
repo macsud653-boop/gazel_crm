@@ -129,6 +129,14 @@ def pull_from_ydisk() -> str:
         shutil.copy2(DB_PATH, Path("gazel.db.bak"))
     shutil.move(str(tmp_path), str(DB_PATH))
 
+    # После подмены базы заново создаём отсутствующие таблицы текущих моделей,
+    # чтобы восстановленная копия не роняла новые функции (service_works и т.д.)
+    try:
+        from app.database import Base
+        Base.metadata.create_all(bind=engine)
+    except Exception:
+        pass
+
     now_str = datetime.now().strftime("%d.%m.%Y %H:%M")
     save_config(token, last_sync=f"Скачано {now_str}")
     return f"Свежая база успешно загружена с Яндекс Диска ({now_str})."

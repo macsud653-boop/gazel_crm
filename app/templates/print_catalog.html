@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Прайс-лист — ГАЗЕЛЬ СЕРВИС СПБ ({{ today_str }})</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #000; margin: 0; padding: 20px; background: #f3f4f6; font-size: 11px; }
+    .top-bar { max-width: 980px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .btn { padding: 7px 14px; border: 1px solid #ccc; background: #fff; border-radius: 6px; cursor: pointer; text-decoration: none; color: #000; font-size: 12px; }
+    .btn-primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .sheet { max-width: 980px; margin: 0 auto; background: #fff; padding: 24px 28px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .head { border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 14px; }
+    h1 { font-size: 16px; margin: 0 0 4px; }
+    h2 { font-size: 13px; margin: 18px 0 6px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    th, td { border: 1px solid #000; padding: 4px 6px; }
+    th { background: #f3f4f6; text-align: center; font-weight: bold; }
+    .num { text-align: right; white-space: nowrap; }
+    .center { text-align: center; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .top-bar { display: none; }
+      .sheet { box-shadow: none; padding: 0; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <a href="/catalog" class="btn">&larr; Справочник</a>
+      <a href="/catalog/print?mode=all" class="btn">Всё</a>
+      <a href="/catalog/print?mode=parts" class="btn">Товары</a>
+      <a href="/catalog/print?mode=works" class="btn">Работы</a>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="window.print()">Печать</button>
+  </div>
+  <div class="sheet">
+    <div class="head">
+      <h1>Прайс-лист — ГАЗЕЛЬ СЕРВИС СПБ</h1>
+      <div>по состоянию на {{ today_str }}</div>
+    </div>
+    {% if parts %}
+    <h2>Номенклатура товаров ({{ parts|length }})</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:34px;">№</th>
+          <th style="width:80px;">Код</th>
+          <th style="width:120px;">Артикул</th>
+          <th>Наименование</th>
+          <th style="width:50px;">Ед.</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in parts %}
+        <tr>
+          <td class="center">{{ loop.index }}</td>
+          <td>{{ p.internal_code }}</td>
+          <td>{{ p.sku }}</td>
+          <td>{{ p.name }}</td>
+          <td class="center">{{ p.unit }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% if works %}
+    <h2>Прайс работ ({{ works|length }})</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:34px;">№</th>
+          <th>Наименование</th>
+          <th style="width:140px;">Группа</th>
+          <th style="width:60px;">Ед.</th>
+          <th style="width:100px;">Цена</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for w in works %}
+        <tr>
+          <td class="center">{{ loop.index }}</td>
+          <td>{{ w.name }}</td>
+          <td class="center">{{ w.category }}</td>
+          <td class="center">{{ w.unit }}</td>
+          <td class="num">{{ w.price|rub }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% if not parts and not works %}
+    <div style="padding:12px;">Справочник пуст</div>
+    {% endif %}
+  </div>
+</body>
+</html>
