@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+
+{% block content %}
+<script>
+function plToggle(id) {
+  var el = document.getElementById(id);
+  el.style.display = (el.style.display === "none") ? "" : "none";
+}
+</script>
+
+<div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+  <h1 style="margin:0;">Планер «ОБЛАСТИ»</h1>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <button class="btn btn-primary" onclick="plToggle('card-add-task')">+ Задача</button>
+    <button class="btn btn-secondary" onclick="plToggle('card-add-goal')">+ Цель</button>
+    <a class="btn btn-secondary btn-sm" href="/planner/report?period=day">Отчёт: день</a>
+    <a class="btn btn-secondary btn-sm" href="/planner/report?period=month">месяц</a>
+    <a class="btn btn-secondary btn-sm" href="/planner/report?period=year">год</a>
+  </div>
+</div>
+
+{% if msg %}
+<div style="background:#ecfdf5; color:#065f46; border:1px solid #10b981; border-radius:8px; padding:10px 14px; margin-bottom:12px;">{{ msg }}</div>
+{% endif %}
+{% if err %}
+<div style="background:#fef2f2; color:#991b1b; border:1px solid #ef4444; border-radius:8px; padding:10px 14px; margin-bottom:12px;">{{ err }}</div>
+{% endif %}
+
+<div class="kpi-grid">
+  {% for s in PLANNER_STATUSES %}
+  <div class="kpi">
+    <div class="kpi-label">{{ s }}</div>
+    <div class="kpi-value">{{ kpi.get(s, 0) }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card" id="card-add-task" style="display:none; margin-top:16px;">
+  <h2 style="margin-top:0;">Новая задача</h2>
+  <form method="post" action="/planner/task/add">
+    <div class="form-grid">
+      <div>
+        <label>Название *</label>
+        <input name="title" required maxlength="200" placeholder="Что нужно сделать">
+      </div>
+      <div>
+        <label>Зона</label>
+        <select name="zone">
+          {% for z in PLANNER_ZONES %}<option value="{{ z }}">{{ z }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Приоритет</label>
+        <select name="priority">
+          {% for p in PLANNER_PRIORITIES %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Статус</label>
+        <select name="status">
+          {% for s in PLANNER_STATUSES %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Срок</label>
+        <input type="date" name="deadline">
+      </div>
+      <div>
+        <label>Цель</label>
+        <select name="goal_id">
+          <option value="">— без цели —</option>
+          {% for gv in goals_view %}<option value="{{ gv.g.id }}">{{ gv.g.title }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div style="margin-top:8px;">
+      <label>Описание</label>
+      <textarea name="description" rows="2" style="width:100%;"></textarea>
+    </div>
+    <div style="margin-top:12px;">
+      <button class="btn btn-primary" type="submit">Добавить</button>
+    </div>
+  </form>
+</div>
+
+<div class="card" id="card-add-goal" style="display:none; margin-top:12px;">
+  <h2 style="margin-top:0;">Новая цель</h2>
+  <form method="post" action="/planner/goal/add">
+    <div class="form-grid">
+      <div>
+        <label>Название *</label>
+        <input name="title" required maxlength="200">
+      </div>
+      <div>
+        <label>Зона</label>
+        <select name="zone">
+          {% for z in PLANNER_ZONES %}<option value="{{ z }}">{{ z }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Метрика</label>
+        <select name="metric_type">
+          <option value="new_clients">Новые клиенты</option>
+          <option value="orders">Заказы</option>
+          <option value="manual">Вручную</option>
+        </select>
+      </div>
+      <div>
+        <label>Целевое значение</label>
+        <input name="target_value" value="0" inputmode="decimal">
+      </div>
+      <div>
+        <label>Период с</label>
+        <input type="date" name="period_start" value="{{ today }}">
+      </div>
+      <div>
+        <label>Период по</label>
+        <input type="date" name="period_end">
+      </div>
+    </div>
+    <div style="margin-top:8px;">
+      <label>Описание</label>
+      <textarea name="description" rows="2" style="width:100%;"></textarea>
+    </div>
+    <div style="margin-top:12px;">
+      <button class="btn btn-primary" type="submit">Добавить</button>
+    </div>
+  </form>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <h2 style="margin-top:0;">Цели</h2>
+  {% if not goals_view %}
+  <p style="color:#6b7280;">Целей пока нет — нажми «+ Цель».</p>
+  {% endif %}
+  {% for gv in goals_view %}
+  <div style="margin-bottom:14px; padding:10px; border:1px solid #e5e7eb; border-radius:8px;">
+    <div style="display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap;">
+      <div>
+        <b>{{ gv.g.title }}</b>
+        <span style="color:#6b7280;">· {{ gv.g.zone }} · {{ gv.g.period_start or "?" }} — {{ gv.g.period_end or "?" }}</span>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span><b>{{ gv.current }} / {{ gv.g.target_value or 0 }}</b> ({{ gv.pct }}%)</span>
+        <form method="post" action="/planner/goal/{{ gv.g.id }}/delete" style="display:inline;">
+          <button class="btn btn-secondary btn-sm" type="submit">Удалить</button>
+        </form>
+      </div>
+    </div>
+    <div style="background:#f3f4f6; border-radius:6px; height:10px; margin-top:8px; overflow:hidden;">
+      <div style="width:{{ gv.pct }}%; height:100%; background:linear-gradient(90deg,#10b981,#38bdf8);"></div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <h2 style="margin-top:0;">Задачи</h2>
+  <form method="get" action="/planner" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px;">
+    <div>
+      <label>Зона</label>
+      <select name="zone">
+        <option value="">все</option>
+        {% for z in PLANNER_ZONES %}<option value="{{ z }}" {% if sel_zone == z %}selected{% endif %}>{{ z }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label>Статус</label>
+      <select name="status">
+        <option value="">все</option>
+        {% for s in PLANNER_STATUSES %}<option value="{{ s }}" {% if sel_status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="btn btn-secondary btn-sm" type="submit">Применить</button>
+  </form>
+
+  {% if not tasks %}
+  <p style="color:#6b7280;">Задач нет.</p>
+  {% endif %}
+  {% for t in tasks %}
+  <div style="margin-bottom:10px; padding:10px; border:1px solid #e5e7eb; border-radius:8px;">
+    <div style="display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap;">
+      <div>
+        <b>{{ t.title }}</b>
+        <span style="color:#6b7280;">· {{ t.zone }} · {{ t.priority }} · создана {{ t.created_date }}{% if t.deadline %} · срок {{ t.deadline }}{% endif %}{% if t.done_date %} · закрыта {{ t.done_date }}{% endif %}</span>
+      </div>
+      <span style="padding:2px 10px; border-radius:999px; font-size:12px; {% if t.status == 'сделано' %}background:#d1fae5; color:#065f46;{% elif t.status == 'в работе' %}background:#fef3c7; color:#92400e;{% elif t.status == 'не удалось' %}background:#fee2e2; color:#991b1b;{% else %}background:#e5e7eb; color:#374151;{% endif %}">{{ t.status }}</span>
+    </div>
+    {% if t.description %}<div style="color:#374151; margin-top:4px;">{{ t.description }}</div>{% endif %}
+    {% if t.result %}<div style="color:#065f46; margin-top:4px;"><b>Итог:</b> {{ t.result }}</div>{% endif %}
+    {% if is_admin %}
+    <form method="post" action="/planner/task/{{ t.id }}/edit" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-top:8px;">
+      <div>
+        <label>Статус</label>
+        <select name="status">
+          {% for s in PLANNER_STATUSES %}<option value="{{ s }}" {% if t.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+      </div>
+      <div style="flex:1; min-width:180px;">
+        <label>Итог</label>
+        <input name="result" value="{{ t.result or '' }}" style="width:100%;">
+      </div>
+      <div>
+        <label>Срок</label>
+        <input type="date" name="deadline" value="{{ t.deadline or '' }}">
+      </div>
+      <div>
+        <label>Цель</label>
+        <select name="goal_id">
+          <option value="">— без цели —</option>
+          {% for gv in goals_view %}<option value="{{ gv.g.id }}" {% if t.goal_id == gv.g.id %}selected{% endif %}>{{ gv.g.title }}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="btn btn-primary btn-sm" type="submit">Сохранить</button>
+      <button class="btn btn-secondary btn-sm" type="button" onclick="plToggle('del-{{ t.id }}')">Удалить…</button>
+    </form>
+    <form method="post" action="/planner/task/{{ t.id }}/delete" id="del-{{ t.id }}" style="display:none; margin-top:6px;">
+      <span style="color:#991b1b;">Удалить задачу «{{ t.title }}»?</span>
+      <button class="btn btn-secondary btn-sm" type="submit">Да, удалить</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

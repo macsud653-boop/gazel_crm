@@ -35,6 +35,13 @@
     <form method="post" action="/sync/pull" class="sync-form" style="margin:0;" onsubmit="return confirm('Заменить локальную базу свежей версией с Яндекс Диска?');">
       <button type="submit" class="btn btn-secondary">⬇ Обновить данные из облака</button>
     </form>
+
+
+    {% if is_admin %}
+    <form method="post" action="/sync/alisa-pull" class="sync-form" style="margin:0;">
+      <button type="submit" class="btn btn-primary">🤖 Забрать от Алисы</button>
+    </form>
+    {% endif %}
   </div>
 </div>
 

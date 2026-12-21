@@ -998,6 +998,7 @@ body::before {
 .orders-toolbar, .kanban-col {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+
   background: linear-gradient(145deg, rgba(20, 29, 44, 0.90) 0%, rgba(12, 18, 29, 0.88) 100%) !important;
 }
 .icon-rail, aside, .sidebar {
@@ -1054,7 +1055,13 @@ body::before {
   <a href="/sync" class="rail-btn" title="Яндекс Диск" data-path="/sync">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
   </a>
+  <a href="/planner" class="rail-btn" title="Планер «ОБЛАСТИ»" data-path="/planner">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>
+  </a>
 </div>
+  <a href="/journal" class="rail-btn" title="Журнал изменений" data-path="/journal">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+  </a>
 <!-- ICON_RAIL_END -->
 
 <aside class="sidebar">
@@ -1068,12 +1075,18 @@ body::before {
 
   <a href="/dashboard" class="nav-link {% if active == 'dashboard' %}active{% endif %}">Дашборд</a>
   <a href="/orders" class="nav-link {% if active == 'orders' %}active{% endif %}">Заказ-наряды</a>
+  <a href="/planner" class="nav-link {% if active == 'planner' %}active{% endif %}">Планер</a>
   <a href="/clients" class="nav-link {% if active == 'clients' %}active{% endif %}">Клиенты и авто</a>
   <a href="/warehouse" class="nav-link {% if active == 'warehouse' %}active{% endif %}">Склад</a>
+  <a href="/catalog" class="nav-link {% if active == 'catalog' %}active{% endif %}">Справочник</a>
   <a href="/finance" class="nav-link {% if active == 'finance' %}active{% endif %}">Финансы (ДДС)</a>
   <a href="/masters" class="nav-link {% if active == 'masters' %}active{% endif %}">Мастера</a>
   <a href="/integrations" class="nav-link {% if active == 'integrations' %}active{% endif %}">✨ Яндекс ИИ и Почта</a>
   <a href="/sync" class="nav-link {% if active == 'sync' %}active{% endif %}">Яндекс Диск</a>
+  <a href="/journal" class="nav-link {% if active == 'journal' %}active{% endif %}">Журнал</a>
+  {% if request.state.user and request.state.user.role == 'admin' %}
+  <a href="/admin/users" class="nav-link {% if active == 'admin_users' %}active{% endif %}">Пользователи</a>
+  {% endif %}
 
   {% if request.state.user %}
   <div class="user-box">
@@ -1589,7 +1602,7 @@ document.addEventListener("DOMContentLoaded", () => {
   box.innerHTML = `
     <button type="button" class="btn updater-btn" id="crm-update-btn">
       <span>Обновления</span>
-      <span style="opacity:0.7;">v1.6.2</span>
+      <span style="opacity:0.7;">v1.7.0</span>
     </button>
     <div class="updater-status" id="crm-update-status"></div>
   `;
@@ -1997,6 +2010,7 @@ main,
   width: 20px !important;
   height: 20px !important;
   min-width: 20px !important;
+
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;

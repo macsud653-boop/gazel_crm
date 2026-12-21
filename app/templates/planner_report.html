@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Отчёт планера — {{ period_label }}</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; background:#eef1f5; margin:0; }
+  .top-bar { position:sticky; top:0; background:#1f2937; padding:10px 16px; display:flex; gap:8px; flex-wrap:wrap; z-index:5; }
+  .top-bar a, .top-bar button { color:#fff; text-decoration:none; border:1px solid #4b5563; border-radius:6px; padding:6px 12px; font-size:14px; background:transparent; cursor:pointer; }
+  .top-bar a.active-btn, .top-bar button.primary { background:#2563eb; border-color:#2563eb; }
+  @media print { .top-bar { display:none; } body { background:#fff; } }
+  .sheet { max-width:900px; margin:24px auto; background:#fff; padding:36px 44px; box-shadow:0 1px 6px rgba(0,0,0,.12); }
+  .head h1 { margin:0 0 4px; font-size:22px; }
+  .head .sub { color:#6b7280; font-size:13px; }
+  table { width:100%; border-collapse:collapse; margin-top:14px; font-size:13px; }
+  th, td { border:1px solid #d1d5db; padding:6px 10px; text-align:left; }
+  th { background:#f3f4f6; }
+  td.num, th.num { text-align:right; }
+  h2 { font-size:16px; margin:22px 0 0; }
+  .footer-note { color:#6b7280; font-size:12px; margin-top:24px; }
+</style>
+</head>
+<body>
+<div class="top-bar">
+  <a href="/planner">← Планер</a>
+  <a href="/planner/report?period=day" class="{{ 'active-btn' if period == 'day' else '' }}">День</a>
+  <a href="/planner/report?period=month" class="{{ 'active-btn' if period == 'month' else '' }}">Месяц</a>
+  <a href="/planner/report?period=year" class="{{ 'active-btn' if period == 'year' else '' }}">Год</a>
+  <button class="primary" onclick="window.print()">Печать</button>
+</div>
+<div class="sheet">
+  <div class="head">
+    <h1>Планер «ОБЛАСТИ» — отчёт: {{ period_label }}</h1>
+    <div class="sub">Период: {{ start }} — {{ end }}</div>
+  </div>
+
+  <h2>Итоги периода</h2>
+  <table>
+    <tr><th>Сделано</th><th>В работе (план + работа)</th><th>Не удалось</th><th class="num">Новых клиентов</th><th class="num">Заказов</th></tr>
+    <tr>
+      <td>{{ totals.done }}</td>
+      <td>{{ totals.active }}</td>
+      <td>{{ totals.fail }}</td>
+      <td class="num">{{ totals.new_clients }}</td>
+      <td class="num">{{ totals.orders }}</td>
+    </tr>
+  </table>
+
+  <h2>По зонам</h2>
+  <table>
+    <tr><th>Зона</th><th class="num">Всего</th><th class="num">Сделано</th><th class="num">В работе</th><th class="num">Не удалось</th></tr>
+    {% for z in zones_stat %}
+    <tr>
+      <td>{{ z.zone }}</td>
+      <td class="num">{{ z.total }}</td>
+      <td class="num">{{ z.done }}</td>
+      <td class="num">{{ z.active }}</td>
+      <td class="num">{{ z.fail }}</td>
+    </tr>
+    {% endfor %}
+    {% if not zones_stat %}<tr><td colspan="5">Данных нет</td></tr>{% endif %}
+  </table>
+
+  <h2>Цели периода</h2>
+  <table>
+    <tr><th>Цель</th><th>Зона</th><th class="num">План</th><th class="num">Факт</th><th class="num">%</th></tr>
+    {% for gv in goals_view %}
+    <tr>
+      <td>{{ gv.g.title }}</td>
+      <td>{{ gv.g.zone }}</td>
+      <td class="num">{{ gv.g.target_value or 0 }}</td>
+      <td class="num">{{ gv.current }}</td>
+      <td class="num">{{ gv.pct }}%</td>
+    </tr>
+    {% endfor %}
+    {% if not goals_view %}<tr><td colspan="5">Целей в периоде нет</td></tr>{% endif %}
+  </table>
+
+  <h2>Задачи периода</h2>
+  <table>
+    <tr><th>Дата</th><th>Задача</th><th>Зона</th><th>Приоритет</th><th>Статус</th><th>Итог</th></tr>
+    {% for t in tasks %}
+    <tr>
+      <td>{{ t.created_date }}</td>
+      <td>{{ t.title }}</td>
+      <td>{{ t.zone }}</td>
+      <td>{{ t.priority }}</td>
+      <td>{{ t.status }}</td>
+      <td>{{ t.result or '' }}</td>
+    </tr>
+    {% endfor %}
+    {% if not tasks %}<tr><td colspan="6">Задач в периоде нет</td></tr>{% endif %}
+  </table>
+
+  <div class="footer-note">Отчёт сформирован GazelCRM. Печать: кнопка «Печать» вверху страницы.</div>
+</div>
+</body>
+</html>

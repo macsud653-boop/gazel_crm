@@ -1,0 +1,382 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style id="catalog-css">
+  .cat-toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .cat-search { flex:1; min-width:160px; max-width:320px; }
+  .cat-table-wrap { max-height: 540px; overflow-y:auto; border-top: 1px solid rgba(148,163,184,0.18); }
+  .cat-table-wrap table { margin:0; }
+  .cat-table-wrap td, .cat-table-wrap th { white-space: nowrap; }
+  .cat-name-cell { max-width: 480px; white-space: normal; }
+</style>
+
+<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:16px;">
+  <div>
+    <h1 style="margin:0 0 4px;">Справочник</h1>
+    <div class="text-muted" style="font-size:13px;">Номенклатура товаров и прайс работ. Остатки и движения — на складе.</div>
+  </div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <button type="button" class="btn btn-primary" onclick="openModal('import-parts-modal')">⬆ Импорт товаров</button>
+    <button type="button" class="btn btn-secondary" onclick="openModal('part-add-modal')">+ Товар</button>
+    <button type="button" class="btn btn-primary" onclick="openModal('import-works-modal')">⬆ Импорт прайса</button>
+    <button type="button" class="btn btn-secondary" onclick="openModal('work-add-modal')">+ Работа</button>
+    <a href="/catalog/print" class="btn btn-secondary" title="Печать прайс-листа">🖨 Печать</a>
+  </div>
+</div>
+
+{% if msg %}
+<div class="card" style="padding:12px 16px; border-color:rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:#6ee7b7;">
+  {{ msg }}
+</div>
+{% endif %}
+{% if err %}
+<div class="card" style="padding:12px 16px; border-color:rgba(239,68,68,0.45); background:rgba(239,68,68,0.12); color:#fca5a5;">
+  {{ err }}
+</div>
+{% endif %}
+
+<div class="card" style="padding:0; margin-bottom:18px;">
+  <div style="padding:14px 16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+      <h3 style="margin:0;">Номенклатура товаров <span class="text-muted" style="font-weight:400;">({{ parts|length }})</span></h3>
+      <input type="text" id="cat-part-search" class="cat-search" placeholder="Поиск по названию, коду, артикулу...">
+    </div>
+  </div>
+  <div class="table-wrap cat-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:90px;">Внутр. код</th>
+          <th style="width:130px;">Артикул</th>
+          <th>Наименование</th>
+          <th style="width:140px;">Категория</th>
+          <th style="width:50px;">Ед.</th>
+          <th style="width:50px;"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in parts %}
+        <tr class="cat-part-row" data-search="{{ (p.name ~ ' ' ~ p.internal_code ~ ' ' ~ p.sku ~ ' ' ~ p.category) | lower }}">
+          <td class="text-muted">{{ p.internal_code or '—' }}</td>
+          <td class="text-muted">{{ p.sku or '—' }}</td>
+          <td class="cat-name-cell"><strong>{{ p.name }}</strong></td>
+          <td><span class="badge">{{ p.category }}</span></td>
+          <td class="text-muted">{{ p.unit }}</td>
+          <td style="text-align:center;">
+            <button type="button" class="btn btn-sm btn-secondary" title="Редактировать товар" onclick="openPartEdit(this)"
+              data-id="{{ p.id }}" data-name="{{ p.name }}" data-sku="{{ p.sku }}" data-cat="{{ p.category }}"
+              data-unit="{{ p.unit }}">✏</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:20px;">Справочник товаров пуст — добавьте вручную или импортируйте из файла</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card" style="padding:0; margin-bottom:18px;">
+  <div style="padding:14px 16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+      <h3 style="margin:0;">Прайс работ <span class="text-muted" style="font-weight:400;">({{ works|length }})</span></h3>
+      <input type="text" id="cat-work-search" class="cat-search" placeholder="Поиск по названию или группе...">
+    </div>
+  </div>
+  <div class="table-wrap cat-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Наименование</th>
+          <th style="width:140px;">Группа</th>
+          <th style="width:60px;">Ед.</th>
+          <th style="width:120px;">Цена</th>
+          <th>Примечание</th>
+          <th style="width:90px;"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for w in works %}
+        <tr class="cat-work-row" data-search="{{ (w.name ~ ' ' ~ w.category ~ ' ' ~ w.notes) | lower }}">
+          <td class="cat-name-cell"><strong>{{ w.name }}</strong></td>
+          <td><span class="badge">{{ w.category }}</span></td>
+          <td class="text-muted">{{ w.unit }}</td>
+          <td style="text-align:right;">{{ w.price|rub }}</td>
+          <td class="text-muted cat-name-cell">{{ w.notes }}</td>
+          <td style="text-align:center; white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-secondary" title="Редактировать" onclick="openWorkEdit(this)"
+              data-id="{{ w.id }}" data-name="{{ w.name }}" data-cat="{{ w.category }}"
+              data-price="{{ w.price }}" data-unit="{{ w.unit }}" data-notes="{{ w.notes }}">✏</button>
+            <form method="post" action="/catalog/works/{{ w.id }}/delete" style="display:inline;" onsubmit="return confirm('Удалить работу «{{ w.name }}» из прайса?');">
+              <button type="submit" class="btn btn-sm btn-danger" title="Удалить">🗑</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:20px;">Прайс работ пуст — добавьте вручную или импортируйте из файла</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: НОВЫЙ ТОВАР -->
+<div id="part-add-modal" style="display:none; position:fixed; inset:0; z-index:9970; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:min(680px, 96vw); max-height:92vh; overflow-y:auto; margin:0;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Новый товар</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('part-add-modal')">×</button>
+    </div>
+    <form method="post" action="/catalog/parts/add">
+      <div class="form-grid">
+        <div style="grid-column:1/-1;">
+          <label>Наименование *</label>
+          <input type="text" name="name" required>
+        </div>
+        <div>
+          <label>Артикул производителя</label>
+          <input type="text" name="sku" placeholder="например, GP.11201016">
+        </div>
+        <div>
+          <label>Категория</label>
+          <select name="category">
+            {% for c in categories %}
+            <option value="{{ c }}">{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Единица</label>
+          <input type="text" name="unit" value="шт">
+        </div>
+        <div style="grid-column:1/-1;" class="text-muted">Начальный остаток — 0. Приход товара оформляется на складе.</div>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('part-add-modal')">Отмена</button>
+        <button type="submit" class="btn btn-primary">Добавить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: РЕДАКТИРОВАНИЕ ТОВАРА -->
+<div id="part-edit-modal" style="display:none; position:fixed; inset:0; z-index:9970; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:min(680px, 96vw); max-height:92vh; overflow-y:auto; margin:0;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Редактирование товара</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('part-edit-modal')">×</button>
+    </div>
+    <form id="part-edit-form" method="post" action="">
+      <div class="form-grid">
+        <div style="grid-column:1/-1;">
+          <label>Наименование *</label>
+          <input type="text" id="pe-name" name="name" required>
+        </div>
+        <div>
+          <label>Артикул производителя</label>
+          <input type="text" id="pe-sku" name="sku">
+        </div>
+        <div>
+          <label>Категория</label>
+          <select id="pe-category" name="category">
+            <option value="">— не менять —</option>
+            {% for c in categories %}
+            <option value="{{ c }}">{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Единица</label>
+          <input type="text" id="pe-unit" name="unit">
+        </div>
+        <div style="grid-column:1/-1;" class="text-muted">Остаток изменяется на складе, не в справочнике.</div>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('part-edit-modal')">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: НОВАЯ РАБОТА -->
+<div id="work-add-modal" style="display:none; position:fixed; inset:0; z-index:9970; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:min(680px, 96vw); max-height:92vh; overflow-y:auto; margin:0;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Новая работа</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('work-add-modal')">×</button>
+    </div>
+    <form method="post" action="/catalog/works/add">
+      <div class="form-grid">
+        <div style="grid-column:1/-1;">
+          <label>Наименование работы *</label>
+          <input type="text" name="name" required placeholder="например, Замена передних тормозных колодок">
+        </div>
+        <div>
+          <label>Группа</label>
+          <input type="text" name="category" list="wc-list" value="Работы">
+        </div>
+        <div>
+          <label>Единица</label>
+          <input type="text" name="unit" value="усл">
+        </div>
+        <div>
+          <label>Цена, ₽</label>
+          <input type="number" step="any" min="0" name="price">
+        </div>
+        <div style="grid-column:1/-1;">
+          <label>Примечание</label>
+          <input type="text" name="notes">
+        </div>
+      </div>
+      <datalist id="wc-list">
+        {% for c in work_categories %}
+        <option value="{{ c }}"></option>
+        {% endfor %}
+      </datalist>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('work-add-modal')">Отмена</button>
+        <button type="submit" class="btn btn-primary">Добавить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: РЕДАКТИРОВАНИЕ РАБОТЫ -->
+<div id="work-edit-modal" style="display:none; position:fixed; inset:0; z-index:9970; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:min(680px, 96vw); max-height:92vh; overflow-y:auto; margin:0;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Редактирование работы</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('work-edit-modal')">×</button>
+    </div>
+    <form id="work-edit-form" method="post" action="">
+      <div class="form-grid">
+        <div style="grid-column:1/-1;">
+          <label>Наименование работы *</label>
+          <input type="text" id="we-name" name="name" required>
+        </div>
+        <div>
+          <label>Группа</label>
+          <input type="text" id="we-category" name="category" list="wc-list2">
+        </div>
+        <div>
+          <label>Единица</label>
+          <input type="text" id="we-unit" name="unit">
+        </div>
+        <div>
+          <label>Цена, ₽</label>
+          <input type="number" step="any" min="0" id="we-price" name="price">
+        </div>
+        <div style="grid-column:1/-1;">
+          <label>Примечание</label>
+          <input type="text" id="we-notes" name="notes">
+        </div>
+      </div>
+      <datalist id="wc-list2">
+        {% for c in work_categories %}
+        <option value="{{ c }}"></option>
+        {% endfor %}
+      </datalist>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('work-edit-modal')">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: ИМПОРТ ТОВАРОВ -->
+<div id="import-parts-modal" style="display:none; position:fixed; inset:0; z-index:9970; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:min(680px, 96vw); max-height:92vh; overflow-y:auto; margin:0;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Импорт номенклатуры товаров</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('import-parts-modal')">×</button>
+    </div>
+    <form method="post" action="/catalog/import/parts" enctype="multipart/form-data">
+      <div class="form-grid">
+        <div style="grid-column:1/-1;">
+          <label>Файл (XLSX или CSV) *</label>
+          <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
+          <div class="text-muted" style="font-size:12px; margin-top:4px;">Колонки: Артикул и Наименование (цена и остаток из файла игнорируются). Первая строка — заголовки. Если артикула нет, создаётся новая позиция с внутренним номером.</div>
+        </div>
+        <div style="grid-column:1/-1;">
+          <label style="display:flex; gap:8px; align-items:center; margin:0;"><input type="checkbox" name="update_existing" value="1" checked> Обновлять существующие позиции по артикулу</label>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('import-parts-modal')">Отмена</button>
+        <button type="submit" class="btn btn-primary">Импортировать</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- МОДАЛЬНОЕ ОКНО: ИМПОРТ ПРАЙСА РАБОТ -->
+<div id="import-works-modal" style="display:none; position:fixed; inset:0; z-index:9970; background:rgba(3,7,14,0.82); align-items:center; justify-content:center; padding:16px;">
+  <div class="card" style="width:min(680px, 96vw); max-height:92vh; overflow-y:auto; margin:0;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="margin:0;">Импорт прайса работ</h3>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('import-works-modal')">×</button>
+    </div>
+    <form method="post" action="/catalog/import/works" enctype="multipart/form-data">
+      <div class="form-grid">
+        <div style="grid-column:1/-1;">
+          <label>Файл (XLSX или CSV) *</label>
+          <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
+          <div class="text-muted" style="font-size:12px; margin-top:4px;">Колонки: Наименование, Цена, Группа, Ед. Первая строка — заголовки. Работы с совпадающим названием обновляются (цена, группа, единица).</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('import-works-modal')">Отмена</button>
+        <button type="submit" class="btn btn-primary">Импортировать</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function openModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'flex';
+}
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'none';
+}
+function openPartEdit(btn) {
+  document.getElementById('part-edit-form').action = '/catalog/parts/' + btn.dataset.id + '/edit';
+  document.getElementById('pe-name').value = btn.dataset.name || '';
+  document.getElementById('pe-sku').value = btn.dataset.sku || '';
+  const sel = document.getElementById('pe-category');
+  const cat = btn.dataset.cat || '';
+  let found = false;
+  for (let i = 0; i < sel.options.length; i++) {
+    if (sel.options[i].value === cat) { sel.value = cat; found = true; break; }
+  }
+  if (!found) sel.value = '';
+  document.getElementById('pe-unit').value = btn.dataset.unit || '';
+  openModal('part-edit-modal');
+}
+function openWorkEdit(btn) {
+  document.getElementById('work-edit-form').action = '/catalog/works/' + btn.dataset.id + '/edit';
+  document.getElementById('we-name').value = btn.dataset.name || '';
+  document.getElementById('we-category').value = btn.dataset.cat || '';
+  document.getElementById('we-unit').value = btn.dataset.unit || '';
+  document.getElementById('we-price').value = btn.dataset.price || '';
+  document.getElementById('we-notes').value = btn.dataset.notes || '';
+  openModal('work-edit-modal');
+}
+document.getElementById('cat-part-search').addEventListener('input', function() {
+  const q = this.value.trim().toLowerCase();
+  document.querySelectorAll('.cat-part-row').forEach(function(tr) {
+    tr.style.display = (!q || (tr.dataset.search || '').indexOf(q) !== -1) ? '' : 'none';
+  });
+});
+document.getElementById('cat-work-search').addEventListener('input', function() {
+  const q = this.value.trim().toLowerCase();
+  document.querySelectorAll('.cat-work-row').forEach(function(tr) {
+    tr.style.display = (!q || (tr.dataset.search || '').indexOf(q) !== -1) ? '' : 'none';
+  });
+});
+</script>
+{% endblock %}

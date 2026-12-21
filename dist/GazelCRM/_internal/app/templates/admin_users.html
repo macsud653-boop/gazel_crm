@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+.au-wrap{max-width:960px}
+.au-kpis{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}
+.au-kpi{flex:1;min-width:140px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px 16px}
+.au-kpi b{font-size:22px;display:block;color:#e2e8f0}
+.au-kpi span{color:#94a3b8;font-size:12px}
+.au-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:18px;margin-bottom:16px}
+.au-card h2{margin:0 0 12px;font-size:16px;color:#e2e8f0}
+.au-table{width:100%;border-collapse:collapse;font-size:13px}
+.au-table th{color:#94a3b8;text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap}
+.au-table td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:middle;color:#e2e8f0}
+.au-table .self{color:#38bdf8}
+.au-role-select,.au-pass-input,.au-new-input{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#e2e8f0;border-radius:8px;padding:6px 8px;font-size:13px}
+.au-btn{background:#1e293b;border:1px solid rgba(255,255,255,.15);color:#e2e8f0;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer;white-space:nowrap}
+.au-btn:hover{background:#334155}
+.au-btn.primary{background:linear-gradient(135deg,#10b981,#38bdf8);border:none;color:#04121d;font-weight:700}
+.au-btn.danger{background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.4);color:#fca5a5}
+.au-badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:600}
+.au-badge.admin{background:rgba(245,158,11,.15);color:#fbbf24}
+.au-badge.viewer{background:rgba(56,189,248,.15);color:#7dd3fc}
+.au-banner{border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px}
+.au-banner.ok{background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);color:#6ee7b7}
+.au-banner.err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fca5a5}
+.au-hint{color:#94a3b8;font-size:12px;margin:10px 0 0}
+.au-formrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+</style>
+<div class="au-wrap">
+  {% if msg %}<div class="au-banner ok">{{ msg }}</div>{% endif %}
+  {% if err %}<div class="au-banner err">{{ err }}</div>{% endif %}
+
+  <div class="au-kpis">
+    <div class="au-kpi"><b>{{ users|length }}</b><span>Всего учётных записей</span></div>
+    <div class="au-kpi"><b>{{ users|selectattr('role','equalto','admin')|list|length }}</b><span>Администраторов</span></div>
+    <div class="au-kpi"><b>{{ users|selectattr('role','equalto','viewer')|list|length }}</b><span>Наблюдателей</span></div>
+  </div>
+
+  <div class="au-card">
+    <h2>Учётные записи</h2>
+    <table class="au-table">
+      <thead><tr><th>Логин</th><th>Роль</th><th>Сменить роль</th><th>Новый пароль</th><th>Удалить</th></tr></thead>
+      <tbody>
+      {% for u in users %}
+        <tr>
+          <td class="{% if u.id == current_id %}self{% endif %}">{{ u.username }}{% if u.id == current_id %} (ты){% endif %}</td>
+          <td><span class="au-badge {{ u.role }}">{{ 'Админ' if u.role == 'admin' else 'Наблюдатель' }}</span></td>
+          <td>
+            <form method="post" action="/admin/users/{{ u.id }}/role" class="au-formrow">
+              <select name="role" class="au-role-select">
+                <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>Администратор</option>
+                <option value="viewer" {% if u.role == 'viewer' %}selected{% endif %}>Наблюдатель</option>
+              </select>
+              <button type="submit" class="au-btn">Сохранить</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/admin/users/{{ u.id }}/password" class="au-formrow">
+              <input type="text" name="password" class="au-pass-input" placeholder="новый пароль" minlength="4" required>
+              <button type="submit" class="au-btn">Сменить</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/admin/users/{{ u.id }}/delete" onsubmit="return confirm('Удалить пользователя {{ u.username }}?')">
+              <button type="submit" class="au-btn danger" {% if u.id == current_id %}disabled title="Нельзя удалить свою учётку"{% endif %}>✕</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="au-hint">Пользователи, зарегистрировавшиеся сами (страница «Регистрация»), получают права «Наблюдатель». Администратора назначаешь здесь.</p>
+  </div>
+
+  <div class="au-card">
+    <h2>Добавить пользователя</h2>
+    <form method="post" action="/admin/users/add" class="au-formrow">
+      <input type="text" name="username" class="au-new-input" placeholder="логин (от 3 символов)" required>
+      <input type="text" name="password" class="au-new-input" placeholder="пароль (от 4 символов)" required>
+      <select name="role" class="au-role-select">
+        <option value="viewer" selected>Наблюдатель</option>
+        <option value="admin">Администратор</option>
+      </select>
+      <button type="submit" class="au-btn primary">Добавить</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

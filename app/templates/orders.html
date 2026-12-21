@@ -355,6 +355,7 @@
       <div class="summary-pills">
         <div>Работы: <strong id="live-works-total">0 ₽</strong></div>
         <div>Запчасти: <strong id="live-parts-total">0 ₽</strong></div>
+        <div class="text-muted">Закупки не со склада: <strong id="live-buyspend-total" style="color:#fbbf24;">0 ₽</strong> <span id="live-buyspend-warn" style="display:none; color:#fbbf24;" title="Позиция «Вручную / заказ» без счёта списания — расход в ДДС не создаётся">⚠ не учтено в ДДС</span></div>
         <div class="text-muted">Маржа запчастей: <strong id="live-parts-margin" style="color:#6ee7b7;">0 ₽</strong></div>
         <div class="text-muted">ЗП мастера: <strong id="live-master-salary" style="color:#e2e8f0;">0 ₽</strong></div>
         <div class="text-muted">Прибыль сервиса: <strong id="live-net-profit" style="color:#6ee7b7;">0 ₽</strong></div>
@@ -762,6 +763,10 @@ function addPartRow(defaultSource, data) {
     <div>
       <select name="part_id" class="wh-part-select" onchange="onSelectWarehousePart(this)">${buildPartOptionsHtml()}</select>
       <input type="text" name="part_name" class="part-name-input" placeholder="Название запчасти" style="display:none;">
+      <select name="spend_account" class="part-spend-select" style="display:none; margin-top:4px; font-size:11px; padding:3px 6px; width:100%;">
+        <option value="">— не списывать —</option>
+        {% for acc in accounts %}<option value="{{ acc }}">{{ acc }}</option>{% endfor %}
+      </select>
     </div>
     <input type="number" step="any" min="0.5" name="part_qty" class="part-qty-input" value="1" oninput="recalcOrderTotals()">
     <input type="number" step="any" min="0" name="part_buy_price" class="part-buy-input" placeholder="0" oninput="onBuyPriceInput(this)">
@@ -783,6 +788,8 @@ function addPartRow(defaultSource, data) {
     const buyInp = row.querySelector('.part-buy-input');
     const markupInp = row.querySelector('.part-markup-input');
     const sellInp = row.querySelector('.part-sell-input');
+    const spendSel = row.querySelector('.part-spend-select');
+    if (data && data.spend_account) spendSel.value = data.spend_account;
 
     if (initialSource === 'warehouse' && data.part_id) {
       whSel.value = String(data.part_id);
@@ -821,10 +828,12 @@ function onPartSourceChange(sel) {
   const buyInp = row.querySelector('.part-buy-input');
   const markupInp = row.querySelector('.part-markup-input');
   const sellInp = row.querySelector('.part-sell-input');
+  const spendSel = row.querySelector('.part-spend-select');
 
   if (mode === 'warehouse') {
     whSel.style.display = '';
     nameInp.style.display = 'none';
+    spendSel.style.display = 'none';
     [buyInp, markupInp, sellInp].forEach(el => { el.readOnly = false; el.classList.remove('input-locked'); });
   } else if (mode === 'client') {
     whSel.value = '';
@@ -835,11 +844,13 @@ function onPartSourceChange(sel) {
     markupInp.value = '';
     sellInp.value = '0';
     [buyInp, markupInp, sellInp].forEach(el => { el.readOnly = true; el.classList.add('input-locked'); });
+    spendSel.style.display = 'none';
   } else {
     whSel.value = '';
     whSel.style.display = 'none';
     nameInp.style.display = '';
     nameInp.placeholder = 'Название запчасти (под заказ)';
+    spendSel.style.display = '';
     [buyInp, markupInp, sellInp].forEach(el => { el.readOnly = false; el.classList.remove('input-locked'); });
   }
   recalcOrderTotals();
@@ -965,6 +976,7 @@ function recalcOrderTotals() {
 
   let partsSellSum = 0;
   let partsBuySum = 0;
+  let buyspendSum = 0;
   document.querySelectorAll('#parts-container .part-row').forEach(row => {
     const mode = row.querySelector('.part-source-select').value;
     const sumBox = row.querySelector('.part-row-sum');
@@ -981,6 +993,7 @@ function recalcOrderTotals() {
     const subBuy = Math.round(qty * buy * 100) / 100;
     partsSellSum += subSell;
     partsBuySum += subBuy;
+    if (mode === 'manual') buyspendSum += subBuy;
     sumBox.textContent = fmtRubSimple(subSell);
   });
 
@@ -998,7 +1011,24 @@ function recalcOrderTotals() {
   document.getElementById('live-parts-margin').textContent = fmtRubSimple(partsMargin);
   document.getElementById('live-master-salary').textContent = fmtRubSimple(masterSalary);
   document.getElementById('live-net-profit').textContent = fmtRubSimple(netProfit);
+
   document.getElementById('live-grand-total').textContent = fmtRubSimple(grandTotal);
+
+  const spendNo = document.getElementById('live-buyspend-total');
+  const spendWarn = document.getElementById('live-buyspend-warn');
+  if (spendNo) spendNo.textContent = fmtRubSimple(Math.round(buyspendSum * 100) / 100);
+  if (spendWarn) {
+    let unsynced = 0;
+    document.querySelectorAll('#parts-container .part-row').forEach(row => {
+      const m2 = row.querySelector('.part-source-select').value;
+      if (m2 !== 'manual') return;
+      const buy2 = parseFloat(row.querySelector('.part-buy-input').value || '0') || 0;
+      const qty2 = parseFloat(row.querySelector('.part-qty-input').value || '1') || 0;
+      const acc2 = row.querySelector('.part-spend-select') ? row.querySelector('.part-spend-select').value : '';
+      if (buy2 > 0 && qty2 > 0 && !acc2) unsynced++;
+    });
+    spendWarn.style.display = unsynced ? '' : 'none';
+  }
 }
 
 function openNewOrderForm() {
@@ -1998,6 +2028,7 @@ async function deleteAdvance(payId) {
     let currentMatches = [];
 
     function positionDropdown() {
+
       const rect = input.getBoundingClientRect();
       dropdown.style.left = rect.left + 'px';
       dropdown.style.top = (rect.bottom + 4) + 'px';

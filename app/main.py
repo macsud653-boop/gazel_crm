@@ -17,14 +17,83 @@ from fastapi import FastAPI, Request, Depends, Form, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import text
+from sqlalchemy import text, func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.updater import check_for_updates, download_and_run_installer, APP_VERSION, get_last_check
 from app.database import Base, engine, SessionLocal, get_db
 from app import models, auth, sync_ydisk
+from app import alisa_channel
+from app import finance_link
 
 Base.metadata.create_all(bind=engine)
+
+
+def _merge_users_from_remote():
+    """Экспресс-фикс 21.12.2026: подтянуть пользователей из облачной копии gazel.db.
+
+    База ведётся с нескольких устройств, а облачная копия достаётся «кто
+    последний выгрузил». Если пользователь был создан на другом устройстве,
+    при запуске CRM он добавляется локально по логину (с его паролем). Роль
+    admin только повышается и не понижается. Бизнес-данные не трогаются:
+    сливаются только пользователи. Любая ошибка (нет токена, нет сети) —
+    тихий пропуск, CRM стартует как обычно.
+    """
+    try:
+        import sqlite3 as _sqlite3
+        from app import db_sync as _db_sync
+        token, root_dir = _db_sync._load_token()
+        if not token:
+            return
+        raw = _db_sync._download_bytes(token, f"{root_dir}/gazel.db")
+        if not raw or len(raw) < 100 or not raw.startswith(b"SQLite format 3"):
+            return
+        tmp = _db_sync.APP_ROOT / "gazel_users_merge.tmp"
+        tmp.write_bytes(raw)
+        rcon = _sqlite3.connect(str(tmp))
+        try:
+            remote_rows = rcon.execute(
+                "SELECT username, password_hash, role FROM users"
+            ).fetchall()
+        finally:
+            rcon.close()
+        try:
+            tmp.unlink()
+        except Exception:
+            pass
+        remote_users = {}
+        remote_admins = set()
+        for username, phash, role in remote_rows:
+            if not username:
+                continue
+            remote_users[username] = (phash, role)
+            if role == "admin":
+                remote_admins.add(username)
+        with engine.connect() as conn:
+            local = {row[0]: row[1]
+                     for row in conn.execute(text("SELECT username, role FROM users")).fetchall()}
+        added = [u for u in remote_users if u not in local]
+        if added:
+            with engine.begin() as conn:
+                for u in added:
+                    phash, role = remote_users[u]
+                    conn.execute(
+                        text("INSERT INTO users (username, password_hash, role) VALUES (:u, :h, :r)"),
+                        {"u": u, "h": phash, "r": role},
+                    )
+            print("[ПОЛЬЗОВАТЕЛИ] Подтянуты с другого устройства: " + ", ".join(added))
+        to_admin = [u for u in remote_admins if u in local and local.get(u) != "admin"]
+        if to_admin:
+            with engine.begin() as conn:
+                for u in to_admin:
+                    conn.execute(text("UPDATE users SET role = 'admin' WHERE username = :u"), {"u": u})
+            print("[ПОЛЬЗОВАТЕЛИ] Права администратора подтверждены: " + ", ".join(to_admin))
+    except Exception as _merge_err:
+        print("[ПОЛЬЗОВАТЕЛИ] Слияние пользователей пропущено: " + str(_merge_err))
+
+
+_merge_users_from_remote()
+
 
 
 def migrate_db():
@@ -68,9 +137,17 @@ def migrate_db():
             ("part_qty", "FLOAT DEFAULT 1.0"),
             ("work_qty", "FLOAT DEFAULT 1.0"),
             ("is_client_part", "BOOLEAN DEFAULT 0"),
+            ("part_source", "VARCHAR(10) DEFAULT 'warehouse'"),
+            ("spend_account", "VARCHAR(60) DEFAULT ''"),
         ]:
             if col_name not in oi_cols:
                 conn.execute(text(f"ALTER TABLE order_items ADD COLUMN {col_name} {col_def}"))
+
+        # 3b. Маркеры авторства (edited_by): «Алиса» или имя устройства
+        for _t in ["orders", "clients", "parts", "transactions"]:
+            t_cols = {row[1] for row in conn.execute(text(f"PRAGMA table_info({_t})"))}
+            if t_cols and "edited_by" not in t_cols:
+                conn.execute(text(f"ALTER TABLE {_t} ADD COLUMN edited_by VARCHAR(60) DEFAULT ''"))
 
         # 4. Новые колонки в parts (на случай если таблица была создана ранее)
         p_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(parts)"))}
@@ -105,7 +182,10 @@ def migrate_db():
         conn.execute(text("UPDATE master_operations SET account = 'Расчетный счет' WHERE account = 'Терминал'"))
 
 
-migrate_db()
+try:
+    migrate_db()
+except Exception as _mig_err:
+    print("[БАЗА] Ошибка миграции при старте (продолжаем): " + str(_mig_err))
 
 
 def _ensure_schema():
@@ -121,8 +201,68 @@ def _ensure_schema():
         if missing:
             Base.metadata.create_all(bind=engine)
             print("[БАЗА] Созданы отсутствующие таблицы: " + ", ".join(sorted(missing)))
+            _migrate_missing_columns()
+        else:
+            _migrate_missing_columns()
     except Exception as e:
         print("[БАЗА] Ошибка проверки таблиц: " + str(e))
+
+
+
+_LAST_COL_CHECK = 0.0
+
+
+def _migrate_missing_columns():
+    """Экспресс-фикс 21.12.2026: универсальная миграция КОЛОНОК.
+
+    База могла оказаться старой копией (например, выгруженной устройством со
+    старой версией CRM): таблицы _ensure_schema создаёт, а недостающие КОЛОНКИ
+    к существующим таблицам — нет. Здесь для каждой таблицы из моделей
+    недостающие колонки добавляются через ALTER TABLE ADD COLUMN. NOT NULL не
+    ставим (SQLite разрешает добавлять колонку без DEFAULT только как NULL),
+    но если у колонки в модели есть default — добавляем его как DEFAULT,
+    чтобы существующие строки получили значение.
+    """
+    import time as _time
+    global _LAST_COL_CHECK
+    if _time.time() - _LAST_COL_CHECK < 30:
+        return
+    _LAST_COL_CHECK = _time.time()
+    changed = []
+    try:
+        with engine.begin() as conn:
+            for tname, table in Base.metadata.tables.items():
+                rows = conn.execute(text("PRAGMA table_info(" + tname + ")")).fetchall()
+                have = {r[1] for r in rows}
+                if not have:
+                    continue  # таблицы нет — её создаст create_all целиком
+                for col in table.columns:
+                    if col.name in have:
+                        continue
+                    ddl = '"' + col.name + '" ' + col.type.compile(dialect=engine.dialect)
+                    default_sql = None
+                    if col.server_default is not None and getattr(col.server_default, "arg", None) is not None:
+                        arg = col.server_default.arg
+                        if isinstance(arg, str):
+                            default_sql = "'" + arg.replace("'", "''") + "'"
+                        else:
+                            default_sql = str(arg)
+                    elif col.default is not None and getattr(col.default, "is_scalar", False):
+                        v = col.default.arg
+                        if isinstance(v, bool):
+                            default_sql = "1" if v else "0"
+                        elif isinstance(v, (int, float)):
+                            default_sql = str(v)
+                        elif isinstance(v, str):
+                            default_sql = "'" + v.replace("'", "''") + "'"
+                    if default_sql:
+                        ddl += " DEFAULT " + default_sql
+                    conn.execute(text("ALTER TABLE " + tname + " ADD COLUMN " + ddl))
+                    changed.append(tname + "." + col.name)
+        if changed:
+            print("[БАЗА] Добавлены недостающие колонки: " + ", ".join(changed))
+    except Exception as e:
+        print("[БАЗА] Ошибка миграции колонок: " + str(e))
 
 
 app = FastAPI(title="ГазельСервисСпб CRM")
@@ -545,6 +685,504 @@ def sync_push(request: Request):
         return RedirectResponse(url=f"/sync?{urlencode({'msg': msg})}", status_code=303)
     except Exception as e:
         return RedirectResponse(url=f"/sync?{urlencode({'err': str(e)})}", status_code=303)
+
+
+@app.post("/sync/alisa-pull")
+def sync_alisa_pull(request: Request, db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        qs = urlencode({"err": "Забирать канал «от Алисы» может только Администратор."})
+        return RedirectResponse(url=f"/sync?{qs}", status_code=303)
+    report = alisa_channel.apply_queue(db)
+    if report.get("errors"):
+        db.rollback()
+        detail = "; ".join(report["errors"][:3])
+        qs = urlencode({"err": f"Канал Алисы: применено {report.get('applied', 0)}, ошибки: {detail}"})
+        return RedirectResponse(url=f"/sync?{qs}", status_code=303)
+    db.commit()
+    qs = urlencode({"msg": f"Канал Алисы: применено операций — {report.get('applied', 0)}"})
+    return RedirectResponse(url=f"/sync?{qs}", status_code=303)
+
+
+@app.get("/journal", response_class=HTMLResponse)
+def journal_page(request: Request, author: str = "", db: Session = Depends(get_db)):
+    q = db.query(models.ChangeLog).order_by(models.ChangeLog.id.desc())
+    if author:
+        q = q.filter(models.ChangeLog.author == author)
+    entries = q.limit(300).all()
+    authors = sorted({r[0] for r in db.query(models.ChangeLog.author).distinct().all() if r[0]})
+    return templates.TemplateResponse(
+        request=request,
+        name="journal.html",
+        context={
+            "page_title": "Журнал изменений",
+            "active": "journal",
+            "entries": entries,
+            "authors": authors,
+            "current_author": author,
+        },
+    )
+
+
+# ================== Планер «ОБЛАСТИ» (добавлено 21.12.2026) ==================
+
+from urllib.parse import quote as pl_quote
+from datetime import timedelta as pl_timedelta
+
+
+def _planner_period_bounds(period: str):
+    """(start, end) периода: день / месяц / год."""
+    today = date.today()
+    if period == "day":
+        return today, today
+    if period == "month":
+        return today.replace(day=1), today
+    if period == "year":
+        return today.replace(month=1, day=1), today
+    return today.replace(day=1), today
+
+
+def _planner_clients_in(db, start, end):
+    """Сколько новых клиентов пришло в периоде (по заказам)."""
+    return (db.query(func.count(func.distinct(models.Order.client_id)))
+              .filter(models.Order.created_date >= start,
+                      models.Order.created_date <= end,
+                      models.Order.client_id.isnot(None))
+              .scalar() or 0)
+
+
+def _planner_goal_current(db, goal):
+    """Текущее значение метрики цели."""
+    if goal.period_start and goal.period_end:
+        if goal.metric_type == "new_clients":
+            return _planner_clients_in(db, goal.period_start, goal.period_end)
+        if goal.metric_type == "orders":
+            return (db.query(models.Order)
+                      .filter(models.Order.created_date >= goal.period_start,
+                              models.Order.created_date <= goal.period_end)
+                      .count())
+    return 0
+
+
+@app.get("/planner")
+def planner_page(request: Request, zone: str = "", status: str = "",
+                 db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    q = db.query(models.PlannerTask)
+    if zone and zone in models.PLANNER_ZONES:
+        q = q.filter(models.PlannerTask.zone == zone)
+    if status and status in models.PLANNER_STATUSES:
+        q = q.filter(models.PlannerTask.status == status)
+    tasks = q.order_by(models.PlannerTask.created_date.desc(),
+                       models.PlannerTask.id.desc()).limit(300).all()
+    kpi = {s: db.query(models.PlannerTask)
+                   .filter(models.PlannerTask.status == s).count()
+           for s in models.PLANNER_STATUSES}
+    goals = (db.query(models.PlannerGoal)
+               .order_by(models.PlannerGoal.created_date.desc(),
+                         models.PlannerGoal.id.desc()).all())
+    goals_view = []
+    for g in goals:
+        cur = _planner_goal_current(db, g)
+        pct = int(round(cur * 100.0 / g.target_value)) if g.target_value else 0
+        pct = max(0, min(100, pct))
+        goals_view.append({"g": g, "current": cur, "pct": pct})
+    start14 = date.today() - pl_timedelta(days=13)
+    rows = (db.query(models.PlannerTask.done_date, func.count(models.PlannerTask.id))
+              .filter(models.PlannerTask.status.in_(["сделано", "не удалось"]),
+                      models.PlannerTask.done_date >= start14)
+              .group_by(models.PlannerTask.done_date).all())
+    counts = {d: c for d, c in rows}
+    days_series = []
+    for i in range(14):
+        d = start14 + pl_timedelta(days=i)
+        days_series.append((d, counts.get(d, 0)))
+    max_cnt = max([c for _, c in days_series] + [1])
+    return templates.TemplateResponse(request=request, name="planner.html", context={
+        "page_title": "Планер «ОБЛАСТИ»",
+        "active": "planner",
+        "tasks": tasks,
+        "kpi": kpi,
+        "goals_view": goals_view,
+        "PLANNER_ZONES": models.PLANNER_ZONES,
+        "PLANNER_PRIORITIES": models.PLANNER_PRIORITIES,
+        "PLANNER_STATUSES": models.PLANNER_STATUSES,
+        "sel_zone": zone,
+        "sel_status": status,
+        "days_series": days_series,
+        "max_cnt": max_cnt,
+        "today": date.today().isoformat(),
+    })
+
+
+@app.post("/planner/task/add")
+def planner_task_add(request: Request,
+                     title: str = Form(...),
+                     zone: str = Form("Маркетинг"),
+                     priority: str = Form("обычный"),
+                     status: str = Form("план"),
+                     description: str = Form(""),
+                     deadline: str = Form(""),
+                     goal_id: str = Form(""),
+                     db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        return RedirectResponse("/login", status_code=303)
+    author = alisa_channel.device_author()
+    title = title.strip()
+    if not title:
+        return RedirectResponse("/planner?err=" + pl_quote("Не указано название задачи"), status_code=303)
+    if zone not in models.PLANNER_ZONES:
+        zone = "Маркетинг"
+    if priority not in models.PLANNER_PRIORITIES:
+        priority = "обычный"
+    if status not in models.PLANNER_STATUSES:
+        status = "план"
+    goal_id_int = None
+    if goal_id.strip():
+        try:
+            goal_id_int = int(goal_id.strip())
+            if not db.get(models.PlannerGoal, goal_id_int):
+                goal_id_int = None
+        except ValueError:
+            goal_id_int = None
+    dl = None
+    if deadline.strip():
+        try:
+            dl = date.fromisoformat(deadline.strip())
+        except ValueError:
+            dl = None
+    task = models.PlannerTask(title=title, zone=zone, priority=priority,
+                              status=status, description=description.strip(),
+                              deadline=dl, goal_id=goal_id_int, created_by=author)
+    db.add(task)
+    db.commit()
+    try:
+        alisa_channel.log_change(db, author, "task", task.id, "create",
+                                 "Задача планера: «%s» (%s, %s)" % (title, zone, priority))
+    except Exception:
+        pass
+    return RedirectResponse("/planner?msg=" + pl_quote("Задача добавлена"), status_code=303)
+
+
+@app.post("/planner/task/{task_id}/edit")
+def planner_task_edit(request: Request, task_id: int,
+                      title: str = Form(""),
+                      zone: str = Form(""),
+                      priority: str = Form(""),
+                      status: str = Form("план"),
+                      result: str = Form(""),
+                      deadline: str = Form(""),
+                      goal_id: str = Form(""),
+                      db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        return RedirectResponse("/login", status_code=303)
+    author = alisa_channel.device_author()
+    task = db.get(models.PlannerTask, task_id)
+    if not task:
+        return RedirectResponse("/planner?err=" + pl_quote("Задача не найдена"), status_code=303)
+    old_status = task.status
+    if status not in models.PLANNER_STATUSES:
+        status = "план"
+    task.status = status
+    if title.strip():
+        task.title = title.strip()
+    if zone in models.PLANNER_ZONES:
+        task.zone = zone
+    if priority in models.PLANNER_PRIORITIES:
+        task.priority = priority
+    task.result = result.strip()
+    if deadline.strip():
+        try:
+            task.deadline = date.fromisoformat(deadline.strip())
+        except ValueError:
+            pass
+    if goal_id.strip():
+        try:
+            g_int = int(goal_id.strip())
+            if db.get(models.PlannerGoal, g_int):
+                task.goal_id = g_int
+        except ValueError:
+            pass
+    if status in ("сделано", "не удалось"):
+        if not task.done_date:
+            task.done_date = date.today()
+    else:
+        task.done_date = None
+    db.commit()
+    try:
+        alisa_channel.log_change(db, author, "task", task.id, "edit",
+                                 "Задача «%s»: статус %s → %s%s" % (
+                                     task.title, old_status, status,
+                                     ", итог: " + task.result if task.result else ""))
+    except Exception:
+        pass
+    return RedirectResponse("/planner?msg=" + pl_quote("Задача обновлена"), status_code=303)
+
+
+@app.post("/planner/task/{task_id}/delete")
+def planner_task_delete(request: Request, task_id: int,
+                        db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        return RedirectResponse("/login", status_code=303)
+    author = alisa_channel.device_author()
+    task = db.get(models.PlannerTask, task_id)
+    if not task:
+        return RedirectResponse("/planner?err=" + pl_quote("Задача не найдена"), status_code=303)
+    log_title = task.title
+    db.delete(task)
+    db.commit()
+    try:
+        alisa_channel.log_change(db, author, "task", task_id, "delete",
+                                 "Удалена задача планера: «%s»" % log_title)
+    except Exception:
+        pass
+    return RedirectResponse("/planner?msg=" + pl_quote("Задача удалена"), status_code=303)
+
+
+@app.post("/planner/goal/add")
+def planner_goal_add(request: Request,
+                     title: str = Form(...),
+                     zone: str = Form("Маркетинг"),
+                     description: str = Form(""),
+                     metric_type: str = Form("new_clients"),
+                     target_value: str = Form("0"),
+                     period_start: str = Form(""),
+                     period_end: str = Form(""),
+                     db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        return RedirectResponse("/login", status_code=303)
+    author = alisa_channel.device_author()
+    title = title.strip()
+    if not title:
+        return RedirectResponse("/planner?err=" + pl_quote("Не указано название цели"), status_code=303)
+    if zone not in models.PLANNER_ZONES:
+        zone = "Маркетинг"
+    if metric_type not in ("new_clients", "orders", "manual"):
+        metric_type = "new_clients"
+    try:
+        target = float((target_value or "0").replace(",", "."))
+    except ValueError:
+        target = 0.0
+    ps = pe = None
+    if period_start.strip():
+        try:
+            ps = date.fromisoformat(period_start.strip())
+        except ValueError:
+            ps = None
+    if period_end.strip():
+        try:
+            pe = date.fromisoformat(period_end.strip())
+        except ValueError:
+            pe = None
+    goal = models.PlannerGoal(title=title, zone=zone, description=description.strip(),
+                              metric_type=metric_type, target_value=round(target, 2),
+                              period_start=ps, period_end=pe, created_by=author)
+    db.add(goal)
+    db.commit()
+    try:
+        alisa_channel.log_change(db, author, "goal", goal.id, "create",
+                                 "Цель планера: «%s» (%s, %s)" % (title, zone, metric_type))
+    except Exception:
+        pass
+    return RedirectResponse("/planner?msg=" + pl_quote("Цель добавлена"), status_code=303)
+
+
+@app.post("/planner/goal/{goal_id}/delete")
+def planner_goal_delete(request: Request, goal_id: int,
+                        db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        return RedirectResponse("/login", status_code=303)
+    author = alisa_channel.device_author()
+    goal = db.get(models.PlannerGoal, goal_id)
+    if not goal:
+        return RedirectResponse("/planner?err=" + pl_quote("Цель не найдена"), status_code=303)
+    log_title = goal.title
+    db.delete(goal)
+    db.commit()
+    try:
+        alisa_channel.log_change(db, author, "goal", goal_id, "delete",
+                                 "Удалена цель планера: «%s»" % log_title)
+    except Exception:
+        pass
+    return RedirectResponse("/planner?msg=" + pl_quote("Цель удалена"), status_code=303)
+
+
+@app.get("/planner/report")
+def planner_report(request: Request, period: str = "month",
+                   db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    if period not in ("day", "month", "year"):
+        return RedirectResponse("/planner", status_code=303)
+    start, end = _planner_period_bounds(period)
+    period_label = {"day": "День", "month": "Месяц", "year": "Год"}[period]
+    tasks = (db.query(models.PlannerTask)
+               .filter(models.PlannerTask.created_date >= start,
+                       models.PlannerTask.created_date <= end)
+               .order_by(models.PlannerTask.created_date.asc(),
+                         models.PlannerTask.id.asc()).all())
+    done = sum(1 for t in tasks if t.status == "сделано")
+    fail = sum(1 for t in tasks if t.status == "не удалось")
+    active = sum(1 for t in tasks if t.status in ("план", "в работе"))
+    orders_cnt = (db.query(models.Order)
+                    .filter(models.Order.created_date >= start,
+                            models.Order.created_date <= end).count())
+    zones_stat = []
+    for z in models.PLANNER_ZONES:
+        zt = [t for t in tasks if t.zone == z]
+        zones_stat.append({
+            "zone": z,
+            "total": len(zt),
+            "done": sum(1 for t in zt if t.status == "сделано"),
+            "active": sum(1 for t in zt if t.status in ("план", "в работе")),
+            "fail": sum(1 for t in zt if t.status == "не удалось"),
+        })
+    goals = (db.query(models.PlannerGoal)
+               .filter(models.PlannerGoal.period_start >= start,
+                       models.PlannerGoal.period_end <= end)
+               .order_by(models.PlannerGoal.created_date.asc()).all())
+    goals_view = []
+    for g in goals:
+        cur = _planner_goal_current(db, g)
+        pct = int(round(cur * 100.0 / g.target_value)) if g.target_value else 0
+        pct = max(0, min(100, pct))
+        goals_view.append({"g": g, "current": cur, "pct": pct})
+    html = templates.TemplateResponse(request=request, name="planner_report.html", context={
+        "page_title": "Отчёт планера",
+        "period": period,
+        "period_label": period_label,
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "tasks": tasks,
+        "totals": {"done": done, "active": active, "fail": fail,
+                   "new_clients": _planner_clients_in(db, start, end),
+                   "orders": orders_cnt},
+        "zones_stat": zones_stat,
+        "goals_view": goals_view,
+        "PLANNER_ZONES": models.PLANNER_ZONES,
+    })
+    return html
+
+# ================== конец блока Планер ==================
+
+# ================== Админка пользователей (добавлено 21.12.2026) ==================
+
+@app.get("/admin/users")
+def admin_users_page(request: Request, db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user:
+        return RedirectResponse("/login", status_code=303)
+    if user.role != "admin":
+        return RedirectResponse("/", status_code=303)
+    users = db.query(models.User).order_by(models.User.id).all()
+    return templates.TemplateResponse(
+        request=request,
+        name="admin_users.html",
+        context={
+            "page_title": "Пользователи — админка",
+            "active": "admin_users",
+            "users": users,
+            "is_admin": True,
+            "current_id": user.id,
+            "msg": request.query_params.get("msg", ""),
+            "err": request.query_params.get("err", ""),
+        },
+    )
+
+
+@app.post("/admin/users/add")
+def admin_users_add(request: Request, username: str = Form(...),
+                    password: str = Form(...), role: str = Form("viewer"),
+                    db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        return RedirectResponse("/login", status_code=303)
+    clean = username.strip().lower()
+    if len(clean) < 3 or len(password) < 4:
+        return RedirectResponse("/admin/users?" + urlencode({"err": "Логин от 3 символов, пароль от 4"}), status_code=303)
+    if role not in ("admin", "viewer"):
+        role = "viewer"
+    if db.query(models.User).filter(models.User.username == clean).first():
+        return RedirectResponse("/admin/users?" + urlencode({"err": "Логин «" + clean + "» уже занят"}), status_code=303)
+    new_user = models.User(username=clean, password_hash=auth.hash_password(password), role=role)
+    db.add(new_user)
+    db.flush()
+    alisa_channel.log_change(db, user.username, "user", new_user.id, "create",
+                             "Создан пользователь " + clean + " (роль: " + role + ")")
+    db.commit()
+    db.refresh(new_user)
+    return RedirectResponse("/admin/users?" + urlencode({"msg": "Пользователь " + clean + " добавлен"}), status_code=303)
+
+
+@app.post("/admin/users/{user_id}/role")
+def admin_users_role(user_id: int, request: Request, role: str = Form(...),
+                     db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        return RedirectResponse("/login", status_code=303)
+    if role not in ("admin", "viewer"):
+        return RedirectResponse("/admin/users?" + urlencode({"err": "Недопустимая роль"}), status_code=303)
+    target = db.get(models.User, user_id)
+    if not target:
+        return RedirectResponse("/admin/users?" + urlencode({"err": "Пользователь не найден"}), status_code=303)
+    if target.role == "admin" and role != "admin":
+        admins = db.query(models.User).filter(models.User.role == "admin").count()
+        if admins <= 1:
+            return RedirectResponse("/admin/users?" + urlencode({"err": "Нельзя снять права с последнего администратора"}), status_code=303)
+    if target.role != role:
+        old = target.role
+        target.role = role
+        alisa_channel.log_change(db, user.username, "user", target.id, "edit",
+                                 "Роль " + target.username + ": " + old + " → " + role)
+        db.commit()
+        return RedirectResponse("/admin/users?" + urlencode({"msg": "Права " + target.username + ": " + old + " → " + role}), status_code=303)
+    return RedirectResponse("/admin/users", status_code=303)
+
+
+@app.post("/admin/users/{user_id}/password")
+def admin_users_password(user_id: int, request: Request, password: str = Form(...),
+                         db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        return RedirectResponse("/login", status_code=303)
+    if len(password) < 4:
+        return RedirectResponse("/admin/users?" + urlencode({"err": "Пароль от 4 символов"}), status_code=303)
+    target = db.get(models.User, user_id)
+    if not target:
+        return RedirectResponse("/admin/users?" + urlencode({"err": "Пользователь не найден"}), status_code=303)
+    target.password_hash = auth.hash_password(password)
+    alisa_channel.log_change(db, user.username, "user", target.id, "edit",
+                             "Смена пароля: " + target.username)
+    db.commit()
+    return RedirectResponse("/admin/users?" + urlencode({"msg": "Пароль для " + target.username + " обновлён"}), status_code=303)
+
+
+@app.post("/admin/users/{user_id}/delete")
+def admin_users_delete(user_id: int, request: Request, db: Session = Depends(get_db)):
+    user = getattr(request.state, "user", None)
+    if not user or user.role != "admin":
+        return RedirectResponse("/login", status_code=303)
+    target = db.get(models.User, user_id)
+    if not target:
+        return RedirectResponse("/admin/users?" + urlencode({"err": "Пользователь не найден"}), status_code=303)
+    if target.id == user.id:
+        return RedirectResponse("/admin/users?" + urlencode({"err": "Нельзя удалить свою учётную запись"}), status_code=303)
+    if target.role == "admin" and db.query(models.User).filter(models.User.role == "admin").count() <= 1:
+        return RedirectResponse("/admin/users?" + urlencode({"err": "Нельзя удалить последнего администратора"}), status_code=303)
+    name = target.username
+    db.delete(target)
+    alisa_channel.log_change(db, user.username, "user", user_id, "delete",
+                             "Удалён пользователь " + name)
+    db.commit()
+    return RedirectResponse("/admin/users?" + urlencode({"msg": "Пользователь " + name + " удалён"}), status_code=303)
 
 
 @app.post("/sync/pull")
@@ -998,6 +1636,7 @@ def dashboard_page(request: Request, db: Session = Depends(get_db)):
             _cal_mark(o.created_date, "r")
         elif o.status == "В работе" and o.created_date:
             _cal_mark(o.created_date, "c")
+
         if o.status == "Оплачено" and (o.paid_date or o.created_date):
             _cal_mark(o.paid_date or o.created_date, "p")
     calendar_cells = []
@@ -1275,6 +1914,7 @@ def add_client(
         )
         db.add(client)
         db.flush()
+        client.edited_by = alisa_channel.device_author()
         if car_number.strip():
             db.add(models.ClientCar(
                 client_id=client.id,
@@ -1345,6 +1985,7 @@ def edit_client(
     client.address = address.strip()
     client.bank_details = bank_details.strip()
     client.notes = notes.strip()
+    client.edited_by = alisa_channel.device_author()
     db.commit()
     return RedirectResponse(url="/clients", status_code=303)
 
@@ -1998,6 +2639,7 @@ async def warehouse_import(file: UploadFile = File(...), db: Session = Depends(g
         if not existing and p_sku:
             existing = db.query(models.Part).filter(models.Part.sku == p_sku).first()
         if not existing:
+
             existing = db.query(models.Part).filter(models.Part.name == p_name).first()
 
         if existing:
@@ -2301,6 +2943,7 @@ def catalog_part_add(name: str = Form(""), sku: str = Form(""), category: str = 
         quantity=0.0,
         buy_price=0.0,
         sell_price=0.0,
+        edited_by=alisa_channel.device_author(),
     ))
     db.commit()
     return _catalog_redirect(msg=f"Товар «{p_name}» добавлен в справочник (остаток 0 — приход оформляется на складе)")
@@ -2664,6 +3307,7 @@ def create_order(
     part_qty: List[str] = Form([]),
     part_buy_price: List[str] = Form([]),
     part_sell_price: List[str] = Form([]),
+    spend_account: List[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     resolved_client_id = None
@@ -2741,6 +3385,7 @@ def create_order(
     )
     db.add(order)
     db.flush()
+    order.edited_by = alisa_channel.device_author()
 
     for i in range(len(work_name)):
         w_name = work_name[i].strip()
@@ -2806,12 +3451,15 @@ def create_order(
             part_buy_price=p_buy,
             part_sell_price=p_sell,
             is_client_part=is_client,
+            part_source=src,
+            spend_account=(spend_account[i].strip() if i < len(spend_account) else ""),
         ))
 
     db.flush()
     db.refresh(order)
     sync_order_stock(db, order)
     sync_order_payment_tx(db, order)
+    finance_link.sync_order_spend(db, order)
     db.commit()
     return RedirectResponse(url="/orders", status_code=303)
 
@@ -2916,6 +3564,7 @@ def edit_order(
     part_qty: List[str] = Form([]),
     part_buy_price: List[str] = Form([]),
     part_sell_price: List[str] = Form([]),
+    spend_account: List[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     order = db.query(models.Order).filter(models.Order.id == order_id).first()
@@ -3012,6 +3661,8 @@ def edit_order(
     order.status = status
     order.payment_account = payment_account
 
+    order.edited_by = alisa_channel.device_author()
+
     # 3. Перезаписываем работы и запчасти
     db.query(models.OrderItem).filter(models.OrderItem.order_id == order.id).delete(synchronize_session=False)
     db.flush()
@@ -3080,12 +3731,15 @@ def edit_order(
             part_buy_price=p_buy,
             part_sell_price=p_sell,
             is_client_part=is_client,
+            part_source=src,
+            spend_account=(spend_account[i].strip() if i < len(spend_account) else ""),
         ))
 
     db.flush()
     db.refresh(order)
     sync_order_stock(db, order)
     sync_order_payment_tx(db, order)
+    finance_link.sync_order_spend(db, order)
     db.commit()
     return RedirectResponse(url="/orders", status_code=303)
 
@@ -3404,7 +4058,7 @@ def add_transaction(
     description: str = Form(""),
     db: Session = Depends(get_db),
 ):
-    db.add(models.Transaction(
+    tx_obj = models.Transaction(
         tx_date=tx_date,
         account=account,
         tx_type=tx_type,
@@ -3412,7 +4066,10 @@ def add_transaction(
         category=category.strip() or "Прочее",
         car_number=car_number.strip().upper(),
         description=description.strip(),
-    ))
+    )
+    db.add(tx_obj)
+    db.flush()
+    tx_obj.edited_by = alisa_channel.device_author()
     db.commit()
     return RedirectResponse(url="/finance", status_code=303)
 
@@ -3456,6 +4113,7 @@ def edit_transaction(
         tx.category = category.strip() or "Прочее"
         tx.car_number = car_number.strip().upper()
         tx.description = description.strip()
+        tx.edited_by = alisa_channel.device_author()
         db.commit()
     return RedirectResponse(url="/finance", status_code=303)
 
@@ -3998,6 +4656,7 @@ def order_print_service(
 # ==================== РЕДАКТИРОВАНИЕ ДАТЫ ОПЕРАЦИИ В ДДС ====================
 @app.post("/api/finance/transaction/{tx_id}/date")
 async def api_update_transaction_date(tx_id: int, body: dict, db: _Session = _Depends(_get_db)):
+
     from datetime import datetime as _dt_cls
     raw_date = (body.get("tx_date") or "").strip()
     if not raw_date:

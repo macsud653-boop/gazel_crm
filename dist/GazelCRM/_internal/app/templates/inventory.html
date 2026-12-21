@@ -209,6 +209,7 @@ async function applyInventory() {
   if (offCnt) msg += '\nСписание: ' + offCnt + ' поз., −' + fmtQtyInv(offQty) + ' ед. (' + Math.round(offSum).toLocaleString('ru-RU') + ' ₽)';
   if (onCnt) msg += '\nОприходование: ' + onCnt + ' поз., +' + fmtQtyInv(onQty) + ' ед. (' + Math.round(onSum).toLocaleString('ru-RU') + ' ₽)';
   msg += '\n\nОстатки будут установлены по факту, движения попадут в журнал склада.';
+  msg += '\nПозиции с фактом 0 будут удалены из базы (кроме привязанных к заказ-нарядам).';
   if (!confirm(msg)) return;
 
   const btn = document.getElementById('inv-apply-btn');
@@ -225,6 +226,8 @@ async function applyInventory() {
       const parts = [];
       if (data.written_off > 0) parts.push('списано −' + fmtQtyInv(data.written_off) + ' ед.');
       if (data.added > 0) parts.push('оприходовано +' + fmtQtyInv(data.added) + ' ед.');
+      if (data.deleted > 0) parts.push('удалено из базы: ' + data.deleted);
+      if (data.kept_by_orders && data.kept_by_orders.length) parts.push('оставлено (привязка к ЗН): ' + data.kept_by_orders.length);
       let message = 'Инвентаризация применена: позиций ' + data.applied;
       if (parts.length) message += ' (' + parts.join(', ') + ')';
       if (data.errors && data.errors.length) message += '. Пропущено с ошибками: ' + data.errors.length;

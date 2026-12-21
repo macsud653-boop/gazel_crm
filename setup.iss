@@ -2,7 +2,7 @@
 SetupIconFile=app\static\icon.ico
 UninstallDisplayIcon={app}\GazelCRM.exe
 AppName=ГазельСервисСпб CRM
-AppVersion=1.6.2
+AppVersion=1.7.0
 DefaultDirName={localappdata}\Programs\GazelCRM
 DefaultGroupName=ГазельСервисСпб CRM
 OutputDir=installer

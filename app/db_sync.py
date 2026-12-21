@@ -9,7 +9,9 @@
 - использует тот же токен и папку, что и ручная синхронизация в настройках CRM;
 - ошибки сети не прерывают работу CRM. Только стандартная библиотека.
 """
+import hashlib
 import json
+import platform
 import sqlite3
 import sys
 import threading
@@ -38,6 +40,84 @@ _started = False
 _lock = threading.Lock()
 _timer_lock = threading.Lock()
 _push_timer = None
+_device_cache = None
+
+
+def _device_id() -> str:
+    """Маркер устройства: device_name из integrations_config.json (если задан) или имя компьютера."""
+    global _device_cache
+    if _device_cache:
+        return _device_cache
+    try:
+        if CONFIG_PATH.exists():
+            cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            name = str((cfg or {}).get("device_name") or "").strip()
+            if name:
+                _device_cache = name
+                return name
+    except Exception:
+        pass
+    try:
+        _device_cache = platform.node() or "PC"
+    except Exception:
+        _device_cache = "PC"
+    return _device_cache
+
+
+def _device_mode() -> str:
+    """dev — запуск из папки проекта, installed — из установленной CRM."""
+    return "installed" if getattr(sys, "frozen", False) else "dev"
+
+
+def _mark_device_in_copy(db_copy: Path, action: str):
+    """Записать в копию базы, какое устройство и когда её выгружает (таблица device_info, строка id=1)."""
+    try:
+        con = sqlite3.connect(str(db_copy))
+        try:
+            con.execute(
+                "CREATE TABLE IF NOT EXISTS device_info ("
+                "id INTEGER PRIMARY KEY CHECK (id=1), device_id TEXT, device_mode TEXT, last_sync TEXT, last_action TEXT)"
+            )
+            con.execute("DELETE FROM device_info WHERE id <> 1")
+            con.execute(
+                "INSERT OR REPLACE INTO device_info (id, device_id, device_mode, last_sync, last_action) "
+                "VALUES (1, ?, ?, ?, ?)",
+                (_device_id(), _device_mode(), datetime.now().strftime("%Y-%m-%d %H:%M:%S"), action),
+            )
+            con.commit()
+        finally:
+            con.close()
+    except Exception as e:
+        _log(f"[device] Не удалось записать маркер устройства: {e}")
+
+
+def _append_sync_log(action: str, md5_hex: str = "", size: int = 0, note: str = ""):
+    """Журнал синхронизации на Диске (/<root>/sync_log.json): кто, когда и что выгружал/скачивал."""
+    try:
+        token, root_dir = _load_token()
+        if not token:
+            return
+        entries = []
+        try:
+            raw_log = _download_bytes(token, f"{root_dir}/sync_log.json")
+            data = json.loads(raw_log.decode("utf-8", errors="ignore"))
+            if isinstance(data, list):
+                entries = data
+        except Exception:
+            entries = []
+        entries.insert(0, {
+            "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "device": _device_id(),
+            "mode": _device_mode(),
+            "action": action,
+            "md5": md5_hex,
+            "size": size,
+            "note": note,
+        })
+        _upload_bytes(token, f"{root_dir}/sync_log.json",
+                      json.dumps(entries[:100], ensure_ascii=False, indent=1).encode("utf-8"))
+    except Exception as e:
+        _log(f"[synclog] Не удалось обновить журнал на Диске: {e}")
 
 
 def _log(text: str):
@@ -193,6 +273,10 @@ def restore_if_missing():
     tmp.replace(DB_PATH)
     ts = datetime.now().strftime("%d.%m.%Y %H:%M")
     _log(f"[restore] База восстановлена с Яндекс Диска ({ts}), {len(raw)} байт.")
+    try:
+        _append_sync_log("restore", hashlib.md5(raw).hexdigest(), len(raw), note="автовосстановление при запуске")
+    except Exception:
+        pass
     return f"База восстановлена с Яндекс Диска ({ts})."
 
 
@@ -247,6 +331,7 @@ def push_to_disk(reason: str = "manual", keep_snapshot: bool = False):
         tmp = APP_ROOT / "gazel_sync.tmp"
         try:
             _make_safe_copy(tmp)
+            _mark_device_in_copy(tmp, reason)
             raw = tmp.read_bytes()
             _ensure_folder(token, root_dir)
             _upload_bytes(token, f"{root_dir}/gazel.db", raw)
@@ -263,6 +348,10 @@ def push_to_disk(reason: str = "manual", keep_snapshot: bool = False):
         ts = datetime.now().strftime("%d.%m.%Y %H:%M")
         _log(f"[{reason}] База выгружена на Диск ({ts}), {len(raw)} байт.")
         _update_last_sync(ts, reason)
+        try:
+            _append_sync_log("push", hashlib.md5(raw).hexdigest(), len(raw), note=reason)
+        except Exception:
+            pass
         return {"ok": True, "message": f"База выгружена на Яндекс Диск ({ts})."}
 
 

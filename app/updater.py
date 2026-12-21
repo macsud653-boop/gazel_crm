@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.7.0"
 GITHUB_REPO = "macsud653-boop/GITHUB_REPO_GAZEL"
 
 WEB_HEADERS = {

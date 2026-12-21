@@ -1,3 +1,4 @@
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -80,6 +81,13 @@ def push_to_ydisk() -> str:
         dst.close()
         src.close()
 
+    # Маркер устройства в копию базы (кто выгружал)
+    try:
+        from app.db_sync import _mark_device_in_copy
+        _mark_device_in_copy(tmp_path, "manual push")
+    except Exception:
+        pass
+
     try:
         file_bytes = tmp_path.read_bytes()
         status, _ = _api_request(href, token="", method="PUT", data=file_bytes)
@@ -89,6 +97,11 @@ def push_to_ydisk() -> str:
         if tmp_path.exists():
             tmp_path.unlink()
 
+    try:
+        from app.db_sync import _append_sync_log
+        _append_sync_log("push", hashlib.md5(file_bytes).hexdigest(), len(file_bytes), note="ручная выгрузка (настройки)")
+    except Exception:
+        pass
     now_str = datetime.now().strftime("%d.%m.%Y %H:%M")
     save_config(token, last_sync=f"Выгружено {now_str}")
     return f"База успешно выгружена на Яндекс Диск ({now_str})."
@@ -137,6 +150,11 @@ def pull_from_ydisk() -> str:
     except Exception:
         pass
 
+    try:
+        from app.db_sync import _append_sync_log
+        _append_sync_log("pull", hashlib.md5(file_bytes).hexdigest(), len(file_bytes), note="ручное скачивание с Диска")
+    except Exception:
+        pass
     now_str = datetime.now().strftime("%d.%m.%Y %H:%M")
     save_config(token, last_sync=f"Скачано {now_str}")
     return f"Свежая база успешно загружена с Яндекс Диска ({now_str})."

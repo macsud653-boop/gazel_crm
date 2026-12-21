@@ -8043,7 +8043,9 @@ imported by:
   <a target="code" href="///C:/gazel_crm/app/__init__.py" type="text/plain"><tt>app</tt></a>
 <span class="moduletype">Package</span>  <div class="import">
 imports:
-    <a href="#app.auth">app.auth</a>
+    <a href="#app.alisa_channel">app.alisa_channel</a>
+ &#8226;   <a href="#app.auth">app.auth</a>
+ &#8226;   <a href="#app.finance_link">app.finance_link</a>
  &#8226;   <a href="#app.models">app.models</a>
  &#8226;   <a href="#app.print_service">app.print_service</a>
  &#8226;   <a href="#app.sync_ydisk">app.sync_ydisk</a>
@@ -8051,9 +8053,11 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#app.auth">app.auth</a>
+    <a href="#app.alisa_channel">app.alisa_channel</a>
+ &#8226;   <a href="#app.auth">app.auth</a>
  &#8226;   <a href="#app.database">app.database</a>
  &#8226;   <a href="#app.db_sync">app.db_sync</a>
+ &#8226;   <a href="#app.finance_link">app.finance_link</a>
  &#8226;   <a href="#app.integrations">app.integrations</a>
  &#8226;   <a href="#app.main">app.main</a>
  &#8226;   <a href="#app.models">app.models</a>
@@ -8061,6 +8065,30 @@ imported by:
  &#8226;   <a href="#app.sync_ydisk">app.sync_ydisk</a>
  &#8226;   <a href="#app.updater">app.updater</a>
  &#8226;   <a href="#app.warehouse_import">app.warehouse_import</a>
+
+  </div>
+
+</div>
+
+<div class="node">
+  <a name="app.alisa_channel"></a>
+  <a target="code" href="///C:/gazel_crm/app/alisa_channel.py" type="text/plain"><tt>app.alisa_channel</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#app">app</a>
+ &#8226;   <a href="#app.finance_link">app.finance_link</a>
+ &#8226;   <a href="#app.models">app.models</a>
+ &#8226;   <a href="#datetime">datetime</a>
+ &#8226;   <a href="#json">json</a>
+ &#8226;   <a href="#pathlib">pathlib</a>
+ &#8226;   <a href="#urllib.parse">urllib.parse</a>
+ &#8226;   <a href="#urllib.request">urllib.request</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#app">app</a>
+ &#8226;   <a href="#app.main">app.main</a>
 
   </div>
 
@@ -8117,8 +8145,10 @@ imported by:
 imports:
     <a href="#app">app</a>
  &#8226;   <a href="#datetime">datetime</a>
+ &#8226;   <a href="#hashlib">hashlib</a>
  &#8226;   <a href="#json">json</a>
  &#8226;   <a href="#pathlib">pathlib</a>
+ &#8226;   <a href="#platform">platform</a>
  &#8226;   <a href="#sqlalchemy">sqlalchemy</a>
  &#8226;   <a href="#sqlalchemy.event">sqlalchemy.event</a>
  &#8226;   <a href="#sqlalchemy.orm">sqlalchemy.orm</a>
@@ -8133,7 +8163,30 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#desktop.py">desktop.py</a>
+    <a href="#app.main">app.main</a>
+ &#8226;   <a href="#app.sync_ydisk">app.sync_ydisk</a>
+ &#8226;   <a href="#desktop.py">desktop.py</a>
+
+  </div>
+
+</div>
+
+<div class="node">
+  <a name="app.finance_link"></a>
+  <a target="code" href="///C:/gazel_crm/app/finance_link.py" type="text/plain"><tt>app.finance_link</tt></a>
+<span class="moduletype">SourceModule</span>  <div class="import">
+imports:
+    <a href="#app">app</a>
+ &#8226;   <a href="#app.models">app.models</a>
+ &#8226;   <a href="#datetime">datetime</a>
+ &#8226;   <a href="#sqlalchemy">sqlalchemy</a>
+
+  </div>
+  <div class="import">
+imported by:
+    <a href="#app">app</a>
+ &#8226;   <a href="#app.alisa_channel">app.alisa_channel</a>
+ &#8226;   <a href="#app.main">app.main</a>
 
   </div>
 
@@ -8183,8 +8236,11 @@ imported by:
 <span class="moduletype">SourceModule</span>  <div class="import">
 imports:
     <a href="#app">app</a>
+ &#8226;   <a href="#app.alisa_channel">app.alisa_channel</a>
  &#8226;   <a href="#app.auth">app.auth</a>
  &#8226;   <a href="#app.database">app.database</a>
+ &#8226;   <a href="#app.db_sync">app.db_sync</a>
+ &#8226;   <a href="#app.finance_link">app.finance_link</a>
  &#8226;   <a href="#app.integrations">app.integrations</a>
  &#8226;   <a href="#app.models">app.models</a>
  &#8226;   <a href="#app.print_service">app.print_service</a>
@@ -8204,6 +8260,7 @@ imports:
  &#8226;   <a href="#re">re</a>
  &#8226;   <a href="#sqlalchemy">sqlalchemy</a>
  &#8226;   <a href="#sqlalchemy.orm">sqlalchemy.orm</a>
+ &#8226;   <a href="#sqlite3">sqlite3</a>
  &#8226;   <a href="#sys">sys</a>
  &#8226;   <a href="#time">time</a>
  &#8226;   <a href="#traceback">traceback</a>
@@ -8238,6 +8295,8 @@ imports:
   <div class="import">
 imported by:
     <a href="#app">app</a>
+ &#8226;   <a href="#app.alisa_channel">app.alisa_channel</a>
+ &#8226;   <a href="#app.finance_link">app.finance_link</a>
  &#8226;   <a href="#app.integrations">app.integrations</a>
  &#8226;   <a href="#app.main">app.main</a>
  &#8226;   <a href="#app.warehouse_import">app.warehouse_import</a>
@@ -8280,7 +8339,9 @@ imported by:
 imports:
     <a href="#app">app</a>
  &#8226;   <a href="#app.database">app.database</a>
+ &#8226;   <a href="#app.db_sync">app.db_sync</a>
  &#8226;   <a href="#datetime">datetime</a>
+ &#8226;   <a href="#hashlib">hashlib</a>
  &#8226;   <a href="#json">json</a>
  &#8226;   <a href="#pathlib">pathlib</a>
  &#8226;   <a href="#shutil">shutil</a>
@@ -12563,7 +12624,9 @@ imported by:
     <a href="#PIL._imagingcms">PIL._imagingcms</a>
  &#8226;   <a href="#_strptime">_strptime</a>
  &#8226;   <a href="#annotated_types">annotated_types</a>
+ &#8226;   <a href="#app.alisa_channel">app.alisa_channel</a>
  &#8226;   <a href="#app.db_sync">app.db_sync</a>
+ &#8226;   <a href="#app.finance_link">app.finance_link</a>
  &#8226;   <a href="#app.integrations">app.integrations</a>
  &#8226;   <a href="#app.main">app.main</a>
  &#8226;   <a href="#app.models">app.models</a>
@@ -18341,6 +18404,8 @@ imports:
   <div class="import">
 imported by:
     <a href="#app.auth">app.auth</a>
+ &#8226;   <a href="#app.db_sync">app.db_sync</a>
+ &#8226;   <a href="#app.sync_ydisk">app.sync_ydisk</a>
  &#8226;   <a href="#bottle">bottle</a>
  &#8226;   <a href="#hmac">hmac</a>
  &#8226;   <a href="#jinja2.bccache">jinja2.bccache</a>
@@ -20535,7 +20600,8 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#app.db_sync">app.db_sync</a>
+    <a href="#app.alisa_channel">app.alisa_channel</a>
+ &#8226;   <a href="#app.db_sync">app.db_sync</a>
  &#8226;   <a href="#app.integrations">app.integrations</a>
  &#8226;   <a href="#app.main">app.main</a>
  &#8226;   <a href="#app.print_service">app.print_service</a>
@@ -28689,6 +28755,7 @@ imports:
 imported by:
     <a href="#_pyrepl.terminfo">_pyrepl.terminfo</a>
  &#8226;   <a href="#anyio._core._fileio">anyio._core._fileio</a>
+ &#8226;   <a href="#app.alisa_channel">app.alisa_channel</a>
  &#8226;   <a href="#app.db_sync">app.db_sync</a>
  &#8226;   <a href="#app.integrations">app.integrations</a>
  &#8226;   <a href="#app.main">app.main</a>
@@ -28892,6 +28959,7 @@ imports:
   <div class="import">
 imported by:
     <a href="#_pyrepl.unix_console">_pyrepl.unix_console</a>
+ &#8226;   <a href="#app.db_sync">app.db_sync</a>
  &#8226;   <a href="#clr_loader.util.find">clr_loader.util.find</a>
  &#8226;   <a href="#packaging.markers">packaging.markers</a>
  &#8226;   <a href="#packaging.tags">packaging.tags</a>
@@ -38031,6 +38099,7 @@ imports:
 imported by:
     <a href="#app.database">app.database</a>
  &#8226;   <a href="#app.db_sync">app.db_sync</a>
+ &#8226;   <a href="#app.finance_link">app.finance_link</a>
  &#8226;   <a href="#app.main">app.main</a>
  &#8226;   <a href="#app.models">app.models</a>
  &#8226;   <a href="#app.warehouse_import">app.warehouse_import</a>
@@ -46469,6 +46538,7 @@ imports:
   <div class="import">
 imported by:
     <a href="#app.db_sync">app.db_sync</a>
+ &#8226;   <a href="#app.main">app.main</a>
  &#8226;   <a href="#app.sync_ydisk">app.sync_ydisk</a>
  &#8226;   <a href="#sqlalchemy.dialects.sqlite.pysqlite">sqlalchemy.dialects.sqlite.pysqlite</a>
  &#8226;   <a href="#sqlite3">sqlite3</a>
@@ -49910,7 +49980,8 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#app.db_sync">app.db_sync</a>
+    <a href="#app.alisa_channel">app.alisa_channel</a>
+ &#8226;   <a href="#app.db_sync">app.db_sync</a>
  &#8226;   <a href="#app.integrations">app.integrations</a>
  &#8226;   <a href="#app.main">app.main</a>
  &#8226;   <a href="#app.sync_ydisk">app.sync_ydisk</a>
@@ -50004,7 +50075,8 @@ imports:
   </div>
   <div class="import">
 imported by:
-    <a href="#app.db_sync">app.db_sync</a>
+    <a href="#app.alisa_channel">app.alisa_channel</a>
+ &#8226;   <a href="#app.db_sync">app.db_sync</a>
  &#8226;   <a href="#app.integrations">app.integrations</a>
  &#8226;   <a href="#app.main">app.main</a>
  &#8226;   <a href="#app.print_service">app.print_service</a>

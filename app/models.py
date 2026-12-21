@@ -24,6 +24,7 @@ class Client(Base):
     address = Column(String, default="")
     bank_details = Column(String, default="")
     notes = Column(String, default="")
+    edited_by = Column(String(60), default="")
 
     cars = relationship("ClientCar", back_populates="client", cascade="all, delete-orphan")
     orders = relationship("Order", back_populates="client")
@@ -72,6 +73,7 @@ class Part(Base):
     last_invoice_number = Column(String, default="")        # Номер накладной последней поставки
     location = Column(String, default="")
     notes = Column(String, default="")
+    edited_by = Column(String(60), default="")
 
     movements = relationship("StockMovement", back_populates="part", cascade="all, delete-orphan")
 
@@ -140,6 +142,7 @@ class Order(Base):
     paid_date = Column(Date, nullable=True)
     comment = Column(String, default="")
     stock_deducted = Column(Boolean, default=False)
+    edited_by = Column(String(60), default="")
 
     client = relationship("Client", back_populates="orders")
     car = relationship("ClientCar")
@@ -203,6 +206,8 @@ class OrderItem(Base):
     part_buy_price = Column(Float, default=0.0)
     part_sell_price = Column(Float, default=0.0)
     is_client_part = Column(Boolean, default=False)
+    part_source = Column(String(10), default="warehouse")
+    spend_account = Column(String(60), default="")
 
     order = relationship("Order", back_populates="items")
     part = relationship("Part")
@@ -236,6 +241,7 @@ class Transaction(Base):
     description = Column(String, default="")
     car_number = Column(String, default="")
     order_id = Column(Integer, ForeignKey("orders.id"), nullable=True)
+    edited_by = Column(String(60), default="")
 
 
 class MasterOperation(Base):
@@ -281,3 +287,71 @@ class ServiceWork(Base):
     price = Column(Float, default=0.0)                      # Цена по прайсу
     unit = Column(String, default="усл")                    # Единица (усл / нормо-час / шт)
     notes = Column(String, default="")                      # Примечание
+
+
+class DeviceInfo(Base):
+    __tablename__ = "device_info"
+
+    id = Column(Integer, primary_key=True)
+    device_id = Column(String, default="")                  # Маркер устройства (имя ПК или заданное имя)
+    device_mode = Column(String, default="dev")             # dev / installed
+    last_sync = Column(String, default="")                  # Время последнего события синхронизации
+    last_action = Column(String, default="")                # push / pull / restore / manual push
+
+
+class ChangeLog(Base):
+    """Журнал изменений: кто, когда и что менял (маркер «внесла Алиса»)."""
+
+    __tablename__ = "change_log"
+
+    id = Column(Integer, primary_key=True, index=True)
+    ts = Column(DateTime, default=datetime.now)
+    author = Column(String(60), default="")
+    entity = Column(String(30), default="")
+    entity_id = Column(Integer, nullable=True)
+    action = Column(String(20), default="")
+    details = Column(Text, default="")
+
+# ================== Планер «ОБЛАСТИ» (добавлено 21.12.2026) ==================
+
+PLANNER_ZONES = ["Маркетинг", "Клиенты и сервис", "Склад и закупки", "Финансы", "Оборудование и помещение", "Персонал"]
+PLANNER_PRIORITIES = ["высокий", "обычный", "низкий"]
+PLANNER_STATUSES = ["план", "в работе", "сделано", "не удалось"]
+
+
+class PlannerGoal(Base):
+    __tablename__ = "planner_goals"
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String(200), nullable=False)
+    zone = Column(String(40), default="Маркетинг")
+    description = Column(Text, default="")
+    metric_type = Column(String(30), default="new_clients")  # new_clients | orders | manual
+    target_value = Column(Float, default=0.0)
+    period_start = Column(Date, nullable=True)
+    period_end = Column(Date, nullable=True)
+    created_date = Column(Date, default=date.today)
+    created_by = Column(String(60), default="")
+
+    tasks = relationship("PlannerTask", back_populates="goal", cascade="all, delete-orphan")
+
+
+class PlannerTask(Base):
+    __tablename__ = "planner_tasks"
+
+    id = Column(Integer, primary_key=True)
+    created_date = Column(Date, default=date.today)
+    zone = Column(String(40), default="Маркетинг")
+    priority = Column(String(20), default="обычный")
+    title = Column(String(200), nullable=False)
+    description = Column(Text, default="")
+    status = Column(String(20), default="план")
+    result = Column(Text, default="")  # Итог
+    done_date = Column(Date, nullable=True)
+    deadline = Column(Date, nullable=True)
+    goal_id = Column(Integer, ForeignKey("planner_goals.id"), nullable=True)
+    created_by = Column(String(60), default="")
+
+    goal = relationship("PlannerGoal", back_populates="tasks")
+
+# ================== конец блока Планер ==================

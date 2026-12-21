@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="header">
+  <div>
+    <h1>Журнал изменений</h1>
+    <div style="color:#94a3b8; font-size:13px;">Кто, когда и что менял в базе — включая операции Алисы</div>
+  </div>
+</div>
+
+<div class="card" style="max-width:1100px;">
+  <form method="get" action="/journal" style="display:flex; gap:10px; align-items:center; margin-bottom:16px; flex-wrap:wrap;">
+    <label style="font-size:13px; color:#94a3b8;">Автор:</label>
+    <select name="author" style="width:auto;">
+      <option value="">Все авторы</option>
+      {% for a in authors %}
+      <option value="{{ a }}" {% if a == current_author %}selected{% endif %}>{{ a }}{% if a == 'Алиса' %} 🤖{% endif %}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-secondary btn-sm">Показать</button>
+  </form>
+
+  <table style="width:100%; border-collapse:collapse; font-size:13px;">
+    <thead>
+      <tr style="text-align:left; border-bottom:2px solid rgba(148,163,184,0.25);">
+        <th style="padding:8px 10px; white-space:nowrap;">Когда</th>
+        <th style="padding:8px 10px;">Автор</th>
+        <th style="padding:8px 10px;">Сущность</th>
+        <th style="padding:8px 10px;">Действие</th>
+        <th style="padding:8px 10px;">Детали</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in entries %}
+      <tr style="border-bottom:1px solid rgba(148,163,184,0.15);">
+        <td style="padding:7px 10px; white-space:nowrap;">{{ e.ts.strftime('%d.%m.%Y %H:%M') }}</td>
+        <td style="padding:7px 10px;">{% if e.author == 'Алиса' %}<span title="Внесено Алисой">🤖</span> {% endif %}{{ e.author or '—' }}</td>
+        <td style="padding:7px 10px;">{{ e.entity }}{% if e.entity_id %} #{{ e.entity_id }}{% endif %}</td>
+        <td style="padding:7px 10px;">{{ e.action }}</td>
+        <td style="padding:7px 10px;">{{ e.details }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" style="padding:16px; text-align:center; color:#94a3b8;">Пока пусто — записи появятся по мере работы с базой</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
