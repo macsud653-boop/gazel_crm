@@ -28,6 +28,8 @@ ALLOWED_ROOT_FILES = {
     "build_release_v156.py",
   "enable_autostart.bat",
   "setup_gh.bat",
+  "print_service.py",
+  "enable_print_autostart.bat",
 }
 SKIP_DIRS = {
     "venv", "dist", "build", ".git", "installer", "__pycache__",

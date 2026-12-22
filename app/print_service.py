@@ -96,6 +96,64 @@ def _configured_printer() -> str:
     return ""
 
 
+# ==================== ОЧЕРЕДЬ ПЕЧАТИ НА ДИСКЕ ====================
+
+PRINT_QUEUE_REMOTE = "gazel_crm/print_queue"
+
+
+def _disk_token() -> str:
+    """Токен Яндекс Диска: integrations_config.json (ydisk_token), fallback sync_config.json (token)."""
+    try:
+        if CONFIG_PATH.exists():
+            cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            tok = str((cfg or {}).get("ydisk_token") or "").strip()
+            if tok:
+                return tok
+    except Exception:
+        pass
+    try:
+        legacy = BASE_DIR / "sync_config.json"
+        if legacy.exists():
+            cfg = json.loads(legacy.read_text(encoding="utf-8"))
+            return str((cfg or {}).get("token") or "").strip()
+    except Exception:
+        pass
+    return ""
+
+
+def queue_to_disk(pdf_bytes: bytes, doc_title: str = "GazelCRM") -> Dict[str, str]:
+    """Кладёт PDF в очередь печати на Диске (gazel_crm/print_queue).
+    Напечатает служба печати print_service.py на компьютере сервиса,
+    даже если CRM запущена в другом месте. Возвращает {"ok": True, "file": имя}."""
+    import urllib.parse
+    from datetime import datetime as _dt
+
+    tok = _disk_token()
+    if not tok:
+        return {"ok": False, "error": "Нет токена Яндекс Диска — проверьте Синхронизацию"}
+
+    safe = re.sub(r"[^0-9A-Za-zА-Яа-я_() -]", "_", str(doc_title)).strip() or "GazelCRM"
+    name = f"{safe}_{_dt.now():%Y%m%d_%H%M%S}.pdf"
+    remote = f"{PRINT_QUEUE_REMOTE}/{name}"
+    try:
+        url = "https://cloud-api.yandex.net/v1/disk/resources/upload?" + urllib.parse.urlencode({
+            "path": f"disk:/{remote.lstrip('/')}",
+            "overwrite": "true",
+        })
+        req = urllib.request.Request(url, method="GET", headers={"Authorization": "OAuth " + tok})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            info = json.loads(resp.read().decode("utf-8"))
+        href = info.get("href")
+        if not href:
+            return {"ok": False, "error": "Диск не выдал ссылку для загрузки"}
+        put = urllib.request.Request(href, data=pdf_bytes, method="PUT")
+        with urllib.request.urlopen(put, timeout=120):
+            pass
+        return {"ok": True, "file": name}
+    except Exception as e:
+        return {"ok": False, "error": f"Не удалось загрузить в очередь печати: {e}"}
+
+
 def print_pdf_bytes(pdf_bytes: bytes, doc_title: str = "GazelCRM") -> Dict[str, str]:
     """Печатает PDF на принтере этого компьютера. Возвращает {"ok": ...}."""
     if os.name != "nt":

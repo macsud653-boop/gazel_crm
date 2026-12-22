@@ -661,19 +661,96 @@ function onSelectReceivePart() {
   }
 }
 
-// Живой поиск: автосабмит с задержкой
+// Живой поиск: подсказки по товарам (без автосабмита — Enter или кнопка «Найти»)
 (function() {
   const input = document.getElementById('wh-search-input');
   const form = document.getElementById('wh-filter-form');
   if (!input || !form) return;
-  let timer = null;
-  input.addEventListener('input', function() {
-    clearTimeout(timer);
-    timer = setTimeout(() => form.submit(), 550);
-  });
   input.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') { e.preventDefault(); form.submit(); }
   });
+
+  let dd = null, timer = null, idx = -1, items = [];
+
+  function closeDD() {
+    if (dd) { dd.remove(); dd = null; }
+    idx = -1; items = [];
+  }
+
+  function positionDD() {
+    if (!dd) return;
+    const r = input.getBoundingClientRect();
+    dd.style.left = r.left + window.scrollX + 'px';
+    dd.style.top = r.bottom + window.scrollY + 2 + 'px';
+    dd.style.width = Math.max(r.width, 420) + 'px';
+  }
+
+  function render(list) {
+    closeDD();
+    if (!list.length) return;
+    dd = document.createElement('div');
+    dd.style.cssText = 'position:absolute; z-index:9999; background:#0d1526; border:1px solid rgba(96,165,250,0.45); border-radius:8px; box-shadow:0 8px 30px rgba(0,0,0,0.55); max-height:320px; overflow-y:auto; font-size:13px;';
+    list.forEach(function(it, i) {
+      const row = document.createElement('div');
+      row.style.cssText = 'padding:7px 10px; cursor:pointer; border-bottom:1px solid rgba(148,163,184,0.12);';
+      const qtyTxt = it.quantity > 0 ? ('в наличии: ' + it.quantity + ' ' + (it.unit || 'шт')) : 'нет в наличии';
+      const codeTxt = [it.internal_code, it.sku].filter(Boolean).join(' · ');
+      row.innerHTML = '<div style="font-weight:600; color:#e2e8f0;">' + (it.name || '') + '</div>'
+        + '<div style="font-size:11px; color:#94a3b8;">' + (codeTxt || '') + (codeTxt ? ' — ' : '') + qtyTxt + ' — ' + (it.price ? (it.price + ' ₽') : '') + '</div>';
+      row.addEventListener('mousedown', function(e) {
+        e.preventDefault();
+        input.value = it.name || '';
+        closeDD();
+        form.submit();
+      });
+      dd.appendChild(row);
+    });
+    document.body.appendChild(dd);
+    positionDD();
+  }
+
+  input.addEventListener('input', function() {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 1) { closeDD(); return; }
+    timer = setTimeout(function() {
+      fetch('/api/parts/suggest?q=' + encodeURIComponent(q))
+        .then(function(r) { return r.json(); })
+        .then(function(j) { render((j && j.ok && j.items) || []); })
+        .catch(function() { closeDD(); });
+    }, 200);
+  });
+
+  input.addEventListener('keydown', function(e) {
+    if (!dd) return;
+    const rows = dd.children;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      idx = Math.min(idx + 1, rows.length - 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      idx = Math.max(idx - 1, 0);
+    } else if (e.key === 'Escape') {
+      closeDD(); return;
+    } else if (e.key === 'Enter' && idx >= 0 && rows[idx]) {
+      e.preventDefault();
+      rows[idx].dispatchEvent(new Event('mousedown'));
+      return;
+    } else {
+      return;
+    }
+    for (let i = 0; i < rows.length; i++) {
+      rows[i].style.background = (i === idx) ? 'rgba(56,189,248,0.18)' : 'transparent';
+    }
+    rows[idx].scrollIntoView({ block: 'nearest' });
+  });
+
+  input.addEventListener('blur', function() {
+    setTimeout(closeDD, 180);
+  });
+
+  window.addEventListener('scroll', positionDD, { passive: true });
+  window.addEventListener('resize', positionDD);
 })();
 
 function submitWhFilter() {

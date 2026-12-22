@@ -730,23 +730,119 @@ function buildPartOptionsHtml() {
   return html;
 }
 
+
+// ===== Умное автодополнение работ из прайса (service_works) =====
+function bindWorkSuggest(input) {
+  if (!input || input.dataset.wsBound === '1') return;
+  input.dataset.wsBound = '1';
+
+  const dropdown = document.createElement('div');
+  dropdown.className = 'ps-dropdown';
+  document.body.appendChild(dropdown);
+
+  let wsItems = [];
+  let wsActive = -1;
+  let wsTimer = null;
+
+  function wsEscape(s) { const d = document.createElement('div'); d.textContent = (s == null ? '' : String(s)); return d.innerHTML; }
+  function wsFmtPrice(v) { return (v || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }); }
+
+  function positionDropdown() {
+    const rect = input.getBoundingClientRect();
+    dropdown.style.left = rect.left + 'px';
+    dropdown.style.top = (rect.bottom + 4) + 'px';
+    dropdown.style.minWidth = Math.max(rect.width, 320) + 'px';
+    dropdown.style.display = 'block';
+  }
+
+  function closeDropdown() {
+    dropdown.style.display = 'none';
+    dropdown.innerHTML = '';
+    wsItems = [];
+    wsActive = -1;
+  }
+
+  function renderList(q) {
+    dropdown.innerHTML = '';
+    if (!wsItems.length) {
+      const el = document.createElement('div');
+      el.className = 'ps-empty';
+      el.textContent = q ? 'Нет совпадений в прайсе работ' : 'Начни вводить — подскажу из прайса';
+      dropdown.appendChild(el);
+      positionDropdown();
+      return;
+    }
+    wsItems.forEach(function (w, i) {
+      const el = document.createElement('div');
+      el.className = 'ps-item' + (i === wsActive ? ' active' : '');
+      el.innerHTML = '<strong>' + wsEscape(w.name) + '</strong><br><span style="color:#94a3b8;">'
+        + (w.category ? wsEscape(w.category) + ' · ' : '')
+        + wsFmtPrice(w.price) + ' ₽ · ' + wsEscape(w.unit || 'усл') + '</span>';
+      el.addEventListener('mousedown', function (e) { e.preventDefault(); chooseWork(i); });
+      dropdown.appendChild(el);
+    });
+    positionDropdown();
+  }
+
+  function chooseWork(i) {
+    const w = wsItems[i];
+    if (!w) return;
+    input.value = w.name;
+    const row = input.closest('.work-row');
+    if (row) {
+      const priceInput = row.querySelector('.work-price-input');
+      if (priceInput && (w.price || 0) > 0) priceInput.value = w.price;
+    }
+    closeDropdown();
+    input.focus();
+    if (typeof recalcOrderTotals === 'function') recalcOrderTotals();
+  }
+
+  input.addEventListener('input', function () {
+    clearTimeout(wsTimer);
+    wsTimer = setTimeout(async function () {
+      const q = input.value.trim();
+      try {
+        const res = await fetch('/api/works/suggest?q=' + encodeURIComponent(q));
+        const data = await res.json();
+        if (!data || !data.ok) return;
+        wsItems = data.items || [];
+        wsActive = -1;
+        renderList(q);
+      } catch (e) { /* тихо */ }
+    }, 130);
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (dropdown.style.display !== 'block') return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); wsActive = Math.min(wsItems.length - 1, wsActive + 1); renderList(input.value.trim()); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); wsActive = Math.max(0, wsActive - 1); renderList(input.value.trim()); }
+    else if (e.key === 'Enter') { if (wsActive >= 0) { e.preventDefault(); chooseWork(wsActive); } }
+    else if (e.key === 'Escape') { closeDropdown(); }
+  });
+
+  input.addEventListener('blur', function () { setTimeout(closeDropdown, 180); });
+}
+
 function addWorkRow(data) {
   const container = document.getElementById('works-container');
   const row = document.createElement('div');
   row.className = 'work-row';
   row.innerHTML = `
-    <input type="text" name="work_name" placeholder="Например: Замена сайлентблоков">
+    <input type="text" name="work_name" autocomplete="off" placeholder="Например: Замена сайлентблоков">
     <input type="number" step="any" min="0" name="work_price" class="work-price-input" placeholder="0" oninput="recalcOrderTotals()">
     <input type="number" step="any" min="0.5" name="work_qty" class="work-qty-input" value="1" placeholder="1" oninput="recalcOrderTotals()">
     <div class="row-sum-box work-row-sum">0 ₽</div>
     <button type="button" class="btn btn-danger btn-sm" style="padding:6px 0;" onclick="this.parentElement.remove(); recalcOrderTotals();" title="Удалить работу">×</button>
   `;
   container.appendChild(row);
+  const nameInput = row.querySelector('input[name="work_name"]');
   if (data) {
-    row.querySelector('input[name="work_name"]').value = data.work_name || '';
+    nameInput.value = data.work_name || '';
     row.querySelector('.work-price-input').value = data.work_price || 0;
     row.querySelector('.work-qty-input').value = data.work_qty || 1;
   }
+  bindWorkSuggest(nameInput);
   recalcOrderTotals();
 }
 

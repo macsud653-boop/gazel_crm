@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import re
 import shutil
 import smtplib
@@ -116,14 +117,62 @@ def _generate_internal_code(db: Session) -> str:
 # -------------------- ГЕНЕРАЦИЯ PDF ЧЕРЕЗ EDGE / CHROME --------------------
 
 def _find_headless_browser() -> Optional[str]:
-    candidates = [
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        shutil.which("msedge"),
-        shutil.which("chrome"),
-    ]
+    manual = ""
+    try:
+        manual = (load_config().get("pdf_browser_path") or "").strip()
+    except Exception:
+        manual = ""
+
+    reg_paths: List[str] = []
+    if os.name == "nt":
+        try:
+            import winreg
+
+            for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+                for exe in ("msedge.exe", "chrome.exe", "browser.exe"):
+                    try:
+                        with winreg.OpenKey(
+                            hive,
+                            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + exe,
+                        ) as key:
+                            val = winreg.QueryValue(key, None)
+                            if val:
+                                val = val.strip().strip('"')
+                                if val and Path(val).is_file():
+                                    reg_paths.append(val)
+                    except OSError:
+                        continue
+        except Exception:
+            pass
+
+    local_app = os.environ.get("LOCALAPPDATA") or ""
+    candidates: List[str] = []
+    if manual:
+        candidates.append(manual)
+    candidates.extend(reg_paths)
+    if local_app:
+        candidates.extend(
+            [
+                os.path.join(local_app, "Yandex", "YandexBrowser", "Application", "browser.exe"),
+                os.path.join(local_app, "Google", "Chrome", "Application", "chrome.exe"),
+                os.path.join(local_app, "Microsoft", "Edge", "Application", "msedge.exe"),
+                os.path.join(local_app, "Chromium", "Application", "chrome.exe"),
+            ]
+        )
+    candidates.extend(
+        [
+            r"C:\Program Files (x86)\Yandex\YandexBrowser\Application\browser.exe",
+            r"C:\Program Files\Yandex\YandexBrowser\Application\browser.exe",
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files\Chromium\Application\chrome.exe",
+            shutil.which("browser"),
+            shutil.which("msedge"),
+            shutil.which("chrome"),
+        ]
+    )
     for path in candidates:
         if path and Path(path).exists():
             return str(path)

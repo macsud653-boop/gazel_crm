@@ -3775,6 +3775,81 @@ def update_order_percent(order_id: int, master_percent: float = Form(...), db: S
     return RedirectResponse(url="/orders", status_code=303)
 
 
+@app.get("/api/parts/suggest")
+def api_parts_suggest(q: str = "", db: Session = Depends(get_db)):
+    """Подсказки товаров со склада: сначала начинающиеся с q, затем содержащие (имя, внутренний код, артикул)."""
+    ql = (q or "").strip().lower()
+    parts = db.query(models.Part).all()
+    if not ql:
+        items = sorted(parts, key=lambda p: (p.name or "").lower())[:10]
+    else:
+        scored = []
+        for p in parts:
+            fields = [
+                ((p.name or "").lower(), 0),
+                ((p.internal_code or "").lower(), 1),
+                ((p.sku or "").lower(), 1),
+                ((p.category or "").lower(), 2),
+            ]
+            best = None
+            for fval, weight in fields:
+                idx = fval.find(ql)
+                if idx >= 0:
+                    cand = (weight, 0 if idx == 0 else 1, idx, p)
+                    if best is None or cand[:3] < best[:3]:
+                        best = cand
+            if best:
+                scored.append(best)
+        scored.sort(key=lambda t: (t[0], t[1], t[2]))
+        items = [t[3] for t in scored[:10]]
+    return {
+        "ok": True,
+        "items": [
+            {
+                "name": p.name,
+                "sku": (p.sku or ""),
+                "internal_code": (p.internal_code or ""),
+                "price": float(p.sell_price or 0.0),
+                "unit": (p.unit or "шт"),
+                "quantity": float(p.quantity or 0.0),
+                "category": (p.category or ""),
+            }
+            for p in items
+        ],
+    }
+
+
+@app.get("/api/works/suggest")
+def api_works_suggest(q: str = "", db: Session = Depends(get_db)):
+    """Подсказки работ из прайса (service_works): сначала начинающиеся с q, затем содержащие."""
+    ql = (q or "").strip().lower()
+    works = db.query(models.ServiceWork).all()
+    if not ql:
+        items = sorted(works, key=lambda w: (w.name or "").lower())[:10]
+    else:
+        scored = []
+        for w in works:
+            n = (w.name or "").lower()
+            idx = n.find(ql)
+            if idx < 0:
+                continue
+            scored.append((0 if idx == 0 else 1, idx, n, w))
+        scored.sort(key=lambda t: (t[0], t[1], t[2]))
+        items = [t[3] for t in scored[:10]]
+    return {
+        "ok": True,
+        "items": [
+            {
+                "name": w.name,
+                "price": float(w.price or 0.0),
+                "unit": (w.unit or "усл"),
+                "category": (w.category or ""),
+            }
+            for w in items
+        ],
+    }
+
+
 @app.get("/orders/{order_id}/card")
 def get_order_card(order_id: int, db: Session = Depends(get_db)):
     order = (
@@ -4614,7 +4689,11 @@ def orders_batch_print_service(
         try:
             fname, doc_bytes, kind = render_order_document(templates, o, doc_type, include_stamp=bool(stamp))
             if kind != "pdf":
-                errors.append(f"№{o.id}: нет Edge/Chrome для PDF")
+                errors.append(f"№{o.id}: нет браузера для PDF (Edge/Chrome/Яндекс)")
+                continue
+            queued = print_service.queue_to_disk(doc_bytes, doc_title=fname)
+            if queued.get("ok"):
+                printed += 1
                 continue
             res = print_service.print_pdf_bytes(doc_bytes, doc_title=f"ZN-{o.id}")
             if res.get("ok"):
@@ -4644,7 +4723,10 @@ def order_print_service(
     try:
         fname, doc_bytes, kind = render_order_document(templates, order, doc_type, include_stamp=bool(stamp))
         if kind != "pdf":
-            return {"ok": False, "error": "Не удалось сформировать PDF: не найден Edge или Chrome на компьютере сервиса"}
+            return {"ok": False, "error": "Не удалось сформировать PDF: на компьютере сервиса не найден браузер (Edge, Chrome или Яндекс.Браузер). Установите любой из них или укажите путь в integrations_config.json - ключ pdf_browser_path"}
+        queued = print_service.queue_to_disk(doc_bytes, doc_title=fname)
+        if queued.get("ok"):
+            return {"ok": True, "message": f"{fname} → очередь печати на Диске — напечатается на компе сервиса", "printer": "print_queue"}
         res = print_service.print_pdf_bytes(doc_bytes, doc_title=f"ZN-{order_id}")
         if res.get("ok"):
             return {"ok": True, "message": f"{fname} → принтер: {res.get('printer') or 'по умолчанию'}", "printer": res.get("printer", "")}
