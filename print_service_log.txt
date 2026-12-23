@@ -1,83 +1,200 @@
-[2026-12-22 22:20:34] Найден принтер: Pantum -Printer
-[2026-12-22 22:20:41] Найден принтер: Pantum -Printer
-[2026-12-22 22:20:45] sumatrapdf.exe скачан (20292984 байт)
-[2026-12-22 22:20:45] Служба печати запущена. Очередь: /gazel_crm/print_queue. Принтер: Pantum -Printer
-[2026-12-22 22:20:46] sumatrapdf.exe скачан (20292984 байт)
-[2026-12-22 22:20:46] Служба печати запущена. Очередь: /gazel_crm/print_queue. Принтер: Pantum -Printer
-[2026-12-22 22:20:47] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:20:47] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:24:23] Найден принтер: Pantum -Printer
-[2026-12-22 22:24:25] Служба печати запущена. Очередь: /gazel_crm/print_queue. Принтер: Pantum -Printer
-[2026-12-22 22:24:27] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:24:49] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:25:11] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:25:32] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:25:53] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:26:15] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:26:36] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:26:57] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:27:19] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:27:42] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:28:03] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:28:24] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:28:46] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:29:07] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:29:29] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:29:51] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:30:12] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:30:33] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:30:55] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:31:17] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:31:38] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:31:59] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:32:20] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:32:42] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:33:03] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:33:25] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:33:46] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:34:08] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:34:31] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:34:53] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:35:14] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:35:35] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:35:57] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:36:18] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:36:40] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:37:01] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:37:22] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:37:44] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:38:05] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:38:26] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:38:48] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:39:09] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:39:30] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:39:51] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:40:13] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:40:34] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:40:55] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:41:16] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:41:38] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:41:59] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:42:20] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:42:42] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:43:03] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:43:24] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:43:46] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:44:07] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:44:29] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:44:51] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:45:13] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:45:35] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:45:57] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:46:20] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:46:42] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:47:04] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:47:26] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:47:48] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:48:09] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:48:30] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:48:51] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:49:13] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:49:34] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:49:55] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
-[2026-12-22 22:50:16] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:17:05] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:17:25] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:17:45] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:18:05] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:18:25] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:18:45] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:19:05] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:19:25] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:19:45] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:20:05] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:20:25] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:20:45] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:21:05] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:21:25] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:21:45] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:22:05] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:22:25] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:22:45] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:23:05] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:23:25] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:23:45] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:24:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:24:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:24:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:25:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:25:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:25:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:26:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:26:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:26:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:27:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:27:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:27:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:28:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:28:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:28:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:29:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:29:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:29:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:30:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:30:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:30:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:31:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:31:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:31:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:32:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:32:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:32:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:33:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:33:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:33:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:34:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:34:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:34:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:35:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:35:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:35:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:36:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:36:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:36:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:37:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:37:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:37:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:38:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:38:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:38:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:39:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:39:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:39:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:40:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:40:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:40:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:41:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:41:26] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:41:46] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:42:06] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:42:27] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:42:47] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:43:07] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:43:27] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:43:47] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:44:07] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:44:27] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:44:47] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:45:07] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:45:27] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:45:47] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:46:07] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:46:27] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:46:47] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:47:07] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:47:27] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:47:47] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:48:07] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:48:27] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:48:47] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:49:07] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:49:27] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 13:49:49] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:50:11] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:50:32] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:50:53] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:51:14] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:51:36] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:51:57] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:52:19] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:52:40] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:53:01] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:53:23] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:53:44] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:54:05] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:54:26] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:54:48] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:55:09] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:55:30] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:55:52] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:56:13] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:56:35] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:56:56] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:57:17] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:57:39] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:58:00] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:58:22] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:58:43] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:59:04] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:59:26] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 13:59:49] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:00:11] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:00:33] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:00:55] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:01:17] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:01:39] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:02:01] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:02:23] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:02:45] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:03:07] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:03:30] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:03:52] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:04:14] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:04:36] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:04:58] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:05:20] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:05:42] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:06:04] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:06:26] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:06:48] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:07:10] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:07:32] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:07:54] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:08:16] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:08:38] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:09:01] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:09:23] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:09:45] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 14:32:54] Список очереди: ("Connection broken: ConnectionAbortedError(10053, 'Программа на вашем хост-компьютере разорвала установленное подключение', None, 10053, None)", ConnectionAbortedError(10053, 'Программа на вашем хост-компьютере разорвала установленное подключение', None, 10053, None))
+[2026-12-23 15:29:22] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 15:29:42] Список очереди: HTTPSConnectionPool(host='cloud-api.yandex.net', port=443): Max retries exceeded with url: /v1/disk/resources?path=%2Fgazel_crm%2Fprint_queue&limit=100 (Caused by NameResolutionError("HTTPSConnection(host='cloud-api.yandex.net', port=443): Failed to resolve 'cloud-api.yandex.net' ([Errno 11001] getaddrinfo failed)"))
+[2026-12-23 15:30:06] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:30:28] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:30:50] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:31:12] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:31:35] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:31:57] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:32:19] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:32:42] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:33:04] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:33:26] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:33:48] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:34:11] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:34:33] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:34:55] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:35:18] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:35:40] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:36:02] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:36:24] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:36:46] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:37:09] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:37:31] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:37:54] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:38:17] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:38:40] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:39:02] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:39:24] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:39:46] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:40:09] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:40:31] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:40:53] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:41:15] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:41:38] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:42:00] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:42:23] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:42:45] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:43:07] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:43:29] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:43:51] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:44:13] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:44:36] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:44:58] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:45:19] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
+[2026-12-23 15:45:40] test_print_2212.pdf: принтер офлайн - задание подождёт в очереди Windows
