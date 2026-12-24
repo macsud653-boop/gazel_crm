@@ -10,7 +10,7 @@ import urllib.request
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import List, Optional
 from urllib.parse import urlencode
 from fastapi import FastAPI, Request, Depends, Form, UploadFile, File
@@ -4057,44 +4057,113 @@ def finance_page(
     account: Optional[str] = None,
     tx_type: Optional[str] = None,
     q: Optional[str] = None,
+    on_date: Optional[str] = None,
+    from_d: Optional[str] = None,
+    to_d: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     all_txs = db.query(models.Transaction).order_by(
-        models.Transaction.tx_date.desc(), models.Transaction.id.desc()
+        models.Transaction.tx_date.asc(), models.Transaction.id.asc()
     ).all()
 
-    balances = {acc: 0.0 for acc in models.ACCOUNTS}
+    # --- выбранная дата ---
+    on_d = None
+    on_date_raw = (on_date or "").strip()
+    if on_date_raw:
+        try:
+            on_d = date.fromisoformat(on_date_raw)
+        except ValueError:
+            on_d = None
+    if on_d is None:
+        on_d = date.today()
+    on_date_str = on_d.isoformat()
+    prev_iso = (on_d - timedelta(days=1)).isoformat()
+
+    # --- остатки по счетам: на утро (конец предыдущего дня) и на конец дня ---
+    bal_morning = {acc: 0.0 for acc in models.ACCOUNTS}
+    bal_end = {acc: 0.0 for acc in models.ACCOUNTS}
+    for tx in all_txs:
+        acc = tx.account
+        if acc not in bal_end:
+            continue
+        delta = tx.amount if tx.tx_type == "Приход" else -tx.amount
+        d_iso = tx.tx_date.isoformat()
+        if d_iso <= prev_iso:
+            bal_morning[acc] += delta
+            bal_end[acc] += delta
+        elif d_iso == on_date_str:
+            bal_end[acc] += delta
+    total_morning = round(bal_morning["Наличные"] + bal_morning["Расчетный счет"], 2)
+    total_end = round(bal_end["Наличные"] + bal_end["Расчетный счет"], 2)
+
+    # --- операции дня с бегущим остатком по своему счёту ---
+    day_txs = []
+    run = dict(bal_morning)
+    for tx in all_txs:
+        if tx.tx_date == on_d and tx.account in run:
+            run[tx.account] += tx.amount if tx.tx_type == "Приход" else -tx.amount
+            day_txs.append({"tx": tx, "run": round(run[tx.account], 2)})
+    day_income = round(sum(
+        it["tx"].amount for it in day_txs
+        if it["tx"].tx_type == "Приход" and it["tx"].account not in models.FOUNDER_ACCOUNTS
+    ), 2)
+    day_expense = round(sum(
+        it["tx"].amount for it in day_txs
+        if it["tx"].tx_type == "Расход" and it["tx"].account not in models.FOUNDER_ACCOUNTS
+    ), 2)
+    day_net = round(day_income - day_expense, 2)
+
+    # --- личные счета за день: сколько получено из кассы / отдано обратно ---
+    founder_day = []
+    for acc in models.FOUNDER_ACCOUNTS:
+        f_in = round(sum(it["tx"].amount for it in day_txs if it["tx"].account == acc and it["tx"].tx_type == "Приход"), 2)
+        f_out = round(sum(it["tx"].amount for it in day_txs if it["tx"].account == acc and it["tx"].tx_type == "Расход"), 2)
+        name = acc.split(": ", 1)[-1].replace("А. ", "")
+        founder_day.append({"acc": acc, "name": name, "inc": f_in, "exp": f_out, "balance": round(bal_end[acc], 2)})
+
+    # --- история выбранного счёта ---
+    selected_account = account if account in models.ACCOUNTS else None
+    history = []
+    hist_now = 0.0
+    hist_inc = hist_exp = 0.0
+    f_from = f_to = None
+    try:
+        if (from_d or "").strip():
+            f_from = date.fromisoformat(from_d.strip())
+    except ValueError:
+        f_from = None
+    try:
+        if (to_d or "").strip():
+            f_to = date.fromisoformat(to_d.strip())
+    except ValueError:
+        f_to = None
+    if selected_account:
+        bal = 0.0
+        hist_all = []
+        for tx in all_txs:
+            if tx.account != selected_account:
+                continue
+            bal += tx.amount if tx.tx_type == "Приход" else -tx.amount
+            hist_all.append({"tx": tx, "run": round(bal, 2)})
+        hist_now = round(bal, 2)
+        q_clean = (q or "").strip().lower()
+        for h in hist_all:
+            t = h["tx"]
+            if f_from and t.tx_date < f_from:
+                continue
+            if f_to and t.tx_date > f_to:
+                continue
+            if q_clean and q_clean not in f"{t.description} {t.category} {t.car_number}".lower():
+                continue
+            history.append(h)
+        history.reverse()  # свежие сверху
+        hist_inc = round(sum(h["tx"].amount for h in history if h["tx"].tx_type == "Приход"), 2)
+        hist_exp = round(sum(h["tx"].amount for h in history if h["tx"].tx_type == "Расход"), 2)
+        hist_end = history[0]["run"] if history else hist_now
+
     years_set = {date.today().year}
     for tx in all_txs:
         years_set.add(tx.tx_date.year)
-        if tx.account in balances:
-            balances[tx.account] += tx.amount if tx.tx_type == "Приход" else -tx.amount
-    balances = {k: round(v, 2) for k, v in balances.items()}
-    total_balance = round(sum(v for k, v in balances.items() if k not in models.FOUNDER_ACCOUNTS), 2)
-
-    selected_year = str(date.today().year) if year is None else year
-    selected_month = str(date.today().month) if month is None else month
-
-    filtered = []
-    q_clean = (q or "").strip().lower()
-    for tx in all_txs:
-        if selected_year and selected_year != "all" and str(tx.tx_date.year) != selected_year:
-            continue
-        if selected_month and selected_month != "all" and str(tx.tx_date.month) != selected_month:
-            continue
-        if account and tx.account != account:
-            continue
-        if tx_type and tx.tx_type != tx_type:
-            continue
-        if q_clean:
-            haystack = f"{tx.description} {tx.category} {tx.car_number}".lower()
-            if q_clean not in haystack:
-                continue
-        filtered.append(tx)
-
-    period_income = round(sum(t.amount for t in filtered if t.tx_type == "Приход"), 2)
-    period_expense = round(sum(t.amount for t in filtered if t.tx_type == "Расход"), 2)
-    period_net = round(period_income - period_expense, 2)
 
     return templates.TemplateResponse(
         request=request,
@@ -4102,22 +4171,33 @@ def finance_page(
         context={
             "page_title": "Финансы (ДДС)",
             "active": "finance",
-            "transactions": filtered,
-            "balances": balances,
-            "total_balance": total_balance,
-            "period_income": period_income,
-            "period_expense": period_expense,
-            "period_net": period_net,
             "accounts": models.ACCOUNTS,
             "categories": FINANCE_CATEGORIES,
             "years": sorted(years_set, reverse=True),
             "months": MONTH_NAMES,
-            "selected_year": selected_year,
-            "selected_month": selected_month,
-            "selected_account": account or "",
-            "selected_type": tx_type or "",
-            "search_q": q or "",
             "today": date.today().isoformat(),
+            # виджеты
+            "on_date": on_d,
+            "total_morning": total_morning,
+            "total_end": total_end,
+            "bal_morning": {k: round(v, 2) for k, v in bal_morning.items()},
+            "bal_end": {k: round(v, 2) for k, v in bal_end.items()},
+            "founder_day": founder_day,
+            # обзор дня
+            "day_txs": day_txs,
+            "day_income": day_income,
+            "day_expense": day_expense,
+            "day_net": day_net,
+            # история счёта
+            "selected_account": selected_account,
+            "history": history,
+            "hist_now": hist_now,
+            "hist_inc": hist_inc,
+            "hist_exp": hist_exp,
+            "hist_end": hist_end if selected_account else 0,
+            "f_from": f_from.isoformat() if f_from else "",
+            "f_to": f_to.isoformat() if f_to else "",
+            "search_q": q or "",
         },
     )
 

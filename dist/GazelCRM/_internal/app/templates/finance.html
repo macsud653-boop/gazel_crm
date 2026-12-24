@@ -1,5 +1,37 @@
 {% extends "base.html" %}
 {% block content %}
+
+<style>
+.dds-date-inp{background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.09); border-radius:10px; color:var(--text-main);
+  padding:9px 12px; font-size:16px; width:150px; text-align:center; letter-spacing:1px; outline:none;}
+.dds-date-inp:focus{border-color:var(--amber);}
+.dds-date-inp.bad{border-color:#f87171; box-shadow:0 0 0 3px rgba(248,113,113,.15);}
+.dds-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:16px;}
+@media(max-width:900px){.dds-grid{grid-template-columns:repeat(2,1fr);}}
+@media(max-width:600px){.dds-grid{grid-template-columns:1fr;}}
+.dds-w{background:rgba(255,255,255,.045); border:1px solid rgba(255,255,255,.09); border-radius:16px; padding:16px 18px;}
+.dds-w.clickable{cursor:pointer; transition:border-color .15s, transform .15s;}
+.dds-w.clickable:hover{border-color:rgba(245,158,11,.55); transform:translateY(-2px);}
+.dds-w .lbl{color:var(--muted); font-size:12px; display:flex; justify-content:space-between; align-items:center; gap:6px;}
+.dds-w .val{font-size:23px; font-weight:700; margin-top:6px; font-variant-numeric:tabular-nums; white-space:nowrap;}
+.amb{color:var(--amber);} .blu{color:#60a5fa;} .pos{color:#34d399;}
+.dds-w .sm{color:var(--muted); font-size:12px; margin-top:4px;}
+.dds-go{color:var(--amber); font-size:12px;}
+.dds-tabs{display:flex; gap:6px; margin:16px 0 4px; flex-wrap:wrap;}
+.dds-tab{padding:8px 16px; border-radius:9px; border:1px solid transparent; cursor:pointer; color:var(--muted);
+  font-size:13.5px; background:transparent; transition:all .15s; text-decoration:none; display:inline-block;}
+.dds-tab:hover{color:var(--text-main); background:rgba(255,255,255,.05);}
+.dds-tab.active{background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.09); color:var(--text-main); font-weight:600;}
+.dds-dot{display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:7px; vertical-align:1px;}
+.dds-ov{position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:80;}
+.dds-ov.show{display:flex;}
+.dds-modal{background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.09); border-radius:16px; padding:22px 24px; width:min(430px,92vw);}
+.dds-chip-in{background:rgba(52,211,153,.13); color:#34d399;}
+.dds-chip-out{background:rgba(248,113,113,.13); color:#f87171;}
+.dds-chip{display:inline-block; padding:2px 9px; border-radius:14px; font-size:11.5px;}
+.dds-acc{display:inline-block; padding:2px 9px; border-radius:14px; font-size:11.5px; background:rgba(96,165,250,.13); color:#60a5fa;}
+</style>
+
 <div class="header">
   <h1>Финансы (ДДС)</h1>
   <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -8,64 +40,195 @@
   </div>
 </div>
 
-<div class="kpi-grid">
-  <div class="kpi total">
-    <div class="kpi-label">Общий остаток (всего)</div>
-    <div class="kpi-value">{{ total_balance|rub }}</div>
-  </div>
-  {% for acc, bal in balances.items() %}
-  <div class="kpi">
-    <div class="kpi-label">{{ acc }}</div>
-    <div class="kpi-value">{{ bal|rub }}</div>
-  </div>
+<div class="datalist-holder" hidden></div>
+<datalist id="cat-list">
+  {% for cat in categories %}<option value="{{ cat }}">{% endfor %}
+</datalist>
+
+<!-- панель дат -->
+<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:14px;">
+  <input class="dds-date-inp" id="dds-date-inp" placeholder="дд.мм.гггг" value="{{ on_date.strftime('%d.%m.%Y') }}">
+  <button class="btn btn-primary" onclick="ddsApplyDate()">Показать</button>
+  <button class="btn btn-secondary" onclick="ddsShift(-1)">← день</button>
+  <button class="btn btn-secondary" onclick="ddsShift(1)">день →</button>
+  <button class="btn btn-secondary" onclick="ddsSetToday()">Сегодня</button>
+  <button class="btn btn-secondary" onclick="ddsSetYesterday()">Вчера</button>
+  <span class="text-muted" style="font-size:12px;">Все остатки — на конец выбранного дня</span>
+</div>
+
+<!-- табы: обзор + истории счетов -->
+<div class="dds-tabs">
+  <a class="dds-tab {% if not selected_account %}active{% endif %}" href="/finance?on_date={{ on_date.isoformat() }}">Обзор</a>
+  {% for acc in accounts %}
+  <a class="dds-tab {% if selected_account == acc %}active{% endif %}" href="/finance?account={{ acc|urlencode }}&amp;on_date={{ on_date.isoformat() }}">
+    {% if acc == 'Наличные' %}<span class="dds-dot" style="background:var(--amber)"></span>Наличные
+    {% elif acc == 'Расчетный счет' %}<span class="dds-dot" style="background:#60a5fa"></span>Расчётный счёт
+    {% else %}<span class="dds-dot" style="background:#34d399"></span>{{ acc.split(': ')[-1].replace('А. ', '') }}{% endif %}
+  </a>
   {% endfor %}
 </div>
 
-<datalist id="cat-list">
-  {% for cat in categories %}
-  <option value="{{ cat }}">
+<!-- ====== ВИДЖЕТЫ ====== -->
+{% if not selected_account %}
+<div class="dds-grid">
+  <div class="dds-w">
+    <div class="lbl">Остаток на утро</div>
+    <div class="val">{{ total_morning|rub }}</div>
+    <div class="sm">наличка {{ bal_morning['Наличные']|rub }} · р/с {{ bal_morning['Расчетный счет']|rub }}</div>
+  </div>
+  <div class="dds-w">
+    <div class="lbl">Остаток в конце дня</div>
+    <div class="val">{{ total_end|rub }}</div>
+    <div class="sm">за день {% if day_net >= 0 %}<span class="text-green">+{{ day_net|rub }}</span>{% else %}<span class="text-red">−{{ (0 - day_net)|rub }}</span>{% endif %}</div>
+  </div>
+  <a class="dds-w clickable" style="text-decoration:none; color:inherit;" href="/finance?account={{ 'Наличные'|urlencode }}&amp;on_date={{ on_date.isoformat() }}">
+    <div class="lbl">Наличка <span class="dds-go">история →</span></div>
+    <div class="val amb">{{ bal_end['Наличные']|rub }}</div>
+    <div class="sm">на конец дня</div>
+  </a>
+  <a class="dds-w clickable" style="text-decoration:none; color:inherit;" href="/finance?account={{ 'Расчетный счет'|urlencode }}&amp;on_date={{ on_date.isoformat() }}">
+    <div class="lbl">Расчётный счёт <span class="dds-go">история →</span></div>
+    <div class="val blu">{{ bal_end['Расчетный счет']|rub }}</div>
+    <div class="sm">на конец дня</div>
+  </a>
+  {% for f in founder_day %}
+  <a class="dds-w clickable" style="text-decoration:none; color:inherit;" href="/finance?account={{ f.acc|urlencode }}&amp;on_date={{ on_date.isoformat() }}">
+    <div class="lbl">Потрачено — {{ f.name }} <span class="dds-go">история →</span></div>
+    <div class="val {% if f.inc %}pos{% endif %}">{% if f.inc %}+{{ f.inc|rub }}{% else %}0,00 ₽{% endif %}</div>
+    <div class="sm">{% if f.inc %}получено из кассы{% else %}движений за день нет{% endif %}
+      {% if f.exp %} · отдано {{ f.exp|rub }}{% endif %}</div>
+  </a>
   {% endfor %}
-</datalist>
+</div>
+{% endif %}
 
-<div id="add-tx-card" class="card" style="display:none;">
+<!-- ====== ОБЗОР: ОПЕРАЦИИ ДНЯ ====== -->
+{% if not selected_account %}
+<div class="card" style="margin-top:14px;">
+  <h3 style="margin-bottom:12px;">Операции дня — {{ on_date.strftime('%d.%m.%Y') }}</h3>
+  {% if day_txs %}
+  <div style="overflow-x:auto;">
+  <table>
+    <thead><tr><th>№</th><th>Категория</th><th>Описание</th><th>Авто</th><th>Счёт</th><th style="text-align:right;">Сумма</th><th style="text-align:right;">Остаток счёта</th><th style="width:120px;">Действия</th></tr></thead>
+    <tbody>
+    {% for it in day_txs %}
+    {% set t = it.tx %}
+    <tr data-tx-id="{{ t.id }}">
+      <td>#{{ t.id }}</td>
+      <td>{{ t.category }}</td>
+      <td>{{ t.description }}</td>
+      <td>{% if t.car_number %}<span class="dds-acc">{{ t.car_number }}</span>{% endif %}
+          {% if t.order_id %} <a class="dds-acc" href="/orders/{{ t.order_id }}" style="text-decoration:none;">ЗН-{{ t.order_id }}</a>{% endif %}</td>
+      <td><span class="dds-acc">{{ t.account }}</span></td>
+      <td class="{% if t.tx_type == 'Приход' %}text-green{% else %}text-red{% endif %}" style="white-space:nowrap; text-align:right;">{% if t.tx_type == 'Приход' %}+{% else %}−{% endif %}{{ t.amount|rub }}</td>
+      <td class="text-muted" style="text-align:right; white-space:nowrap;">{{ it.run|rub }}</td>
+      <td>
+        {% if t.order_id %}<span class="text-muted" style="font-size:12px;">из ЗН</span>
+        {% else %}
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openEditTx(this)"
+            data-id="{{ t.id }}" data-date="{{ t.tx_date.isoformat() }}" data-account="{{ t.account }}"
+            data-type="{{ t.tx_type }}" data-amount="{{ t.amount }}" data-category="{{ t.category }}"
+            data-car="{{ t.car_number }}" data-desc="{{ t.description }}">Ред.</button>
+          <form method="post" action="/finance/{{ t.id }}/delete" onsubmit="return confirm('Удалить операцию?');">
+            <button type="submit" class="btn btn-danger btn-sm">×</button>
+          </form>
+        </div>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div style="display:flex; gap:24px; flex-wrap:wrap; margin-top:12px; font-size:13.5px;">
+    <div class="text-muted">Приход: <b class="text-green">{{ day_income|rub }}</b></div>
+    <div class="text-muted">Расход: <b class="text-red">{{ day_expense|rub }}</b></div>
+    <div class="text-muted">Итого за день: <b>{{ day_net|rub }}</b></div>
+  </div>
+  {% else %}
+  <div class="text-muted" style="text-align:center; padding:26px 0;">Операций за этот день нет</div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- ====== ИСТОРИЯ СЧЁТА ====== -->
+{% if selected_account %}
+<div class="card">
+  <h3 style="margin-bottom:4px;">История: {{ selected_account }} <span class="text-muted" style="font-size:13px; font-weight:400;">— остаток сейчас {{ hist_now|rub }}</span></h3>
+  <form method="get" action="/finance" style="display:flex; gap:8px; flex-wrap:wrap; align-items:end; margin-top:10px;">
+    <input type="hidden" name="account" value="{{ selected_account }}">
+    <input type="hidden" name="on_date" value="{{ on_date.isoformat() }}">
+    <div><label>С</label><input type="date" name="from_d" value="{{ f_from }}"></div>
+    <div><label>по</label><input type="date" name="to_d" value="{{ f_to }}"></div>
+    <div style="flex:1; min-width:180px;"><label>Поиск</label>
+      <input type="text" name="q" value="{{ search_q }}" placeholder="Описание / категория / госномер"></div>
+    <button type="submit" class="btn btn-primary">Применить</button>
+    <a class="btn btn-secondary" href="/finance?account={{ selected_account|urlencode }}&amp;on_date={{ on_date.isoformat() }}">Сброс</a>
+  </form>
+
+  {% if history %}
+  <div style="overflow-x:auto; margin-top:12px;">
+  <table>
+    <thead><tr><th>Дата</th><th>№</th><th>Тип</th><th>Категория</th><th>Описание</th><th>Авто</th><th style="text-align:right;">Сумма</th><th style="text-align:right;">Остаток</th><th style="width:120px;">Действия</th></tr></thead>
+    <tbody>
+    {% for it in history %}
+    {% set t = it.tx %}
+    <tr data-tx-id="{{ t.id }}">
+      <td style="white-space:nowrap;">{{ t.tx_date.strftime('%d.%m.%Y') }}</td>
+      <td>#{{ t.id }}</td>
+      <td><span class="dds-chip {% if t.tx_type == 'Приход' %}dds-chip-in{% else %}dds-chip-out{% endif %}">{{ t.tx_type }}</span></td>
+      <td>{{ t.category }}</td>
+      <td>{{ t.description }}</td>
+      <td>{% if t.car_number %}<span class="dds-acc">{{ t.car_number }}</span>{% endif %}
+          {% if t.order_id %} <a class="dds-acc" href="/orders/{{ t.order_id }}" style="text-decoration:none;">ЗН-{{ t.order_id }}</a>{% endif %}</td>
+      <td class="{% if t.tx_type == 'Приход' %}text-green{% else %}text-red{% endif %}" style="white-space:nowrap; text-align:right;">{% if t.tx_type == 'Приход' %}+{% else %}−{% endif %}{{ t.amount|rub }}</td>
+      <td class="text-muted" style="text-align:right; white-space:nowrap;">{{ it.run|rub }}</td>
+      <td>
+        {% if t.order_id %}<span class="text-muted" style="font-size:12px;">из ЗН</span>
+        {% else %}
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openEditTx(this)"
+            data-id="{{ t.id }}" data-date="{{ t.tx_date.isoformat() }}" data-account="{{ t.account }}"
+            data-type="{{ t.tx_type }}" data-amount="{{ t.amount }}" data-category="{{ t.category }}"
+            data-car="{{ t.car_number }}" data-desc="{{ t.description }}">Ред.</button>
+          <form method="post" action="/finance/{{ t.id }}/delete" onsubmit="return confirm('Удалить операцию?');">
+            <button type="submit" class="btn btn-danger btn-sm">×</button>
+          </form>
+        </div>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div style="display:flex; gap:24px; flex-wrap:wrap; margin-top:12px; font-size:13.5px;">
+    <div class="text-muted">За фильтр: приход <b class="text-green">{{ hist_inc|rub }}</b></div>
+    <div class="text-muted">расход <b class="text-red">{{ hist_exp|rub }}</b></div>
+    <div class="text-muted">операций: <b>{{ history|length }}</b></div>
+    <div class="text-muted">остаток на конец фильтра: <b>{{ hist_end|rub }}</b></div>
+  </div>
+  {% else %}
+  <div class="text-muted" style="text-align:center; padding:26px 0;">Ничего не найдено по фильтру</div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- ====== ФОРМЫ ====== -->
+<div id="add-tx-card" class="card" style="display:none; margin-top:14px;">
   <h3 style="margin-bottom: 12px;">Новая операция</h3>
   <form method="post" action="/finance/add">
     <div class="form-grid">
-      <div>
-        <label>Дата</label>
-        <input type="date" name="tx_date" value="{{ today }}" required>
-      </div>
-      <div>
-        <label>Счет</label>
-        <select name="account">
-          {% for acc in accounts %}
-          <option value="{{ acc }}">{{ acc }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label>Тип</label>
-        <select name="tx_type">
-          <option value="Расход">Расход</option>
-          <option value="Приход">Приход</option>
-        </select>
-      </div>
-      <div>
-        <label>Сумма (₽)</label>
-        <input type="number" step="any" name="amount" required placeholder="0.00">
-      </div>
-      <div>
-        <label>Категория</label>
-        <input type="text" name="category" list="cat-list" value="Запчасти" placeholder="Выберите или введите">
-      </div>
-      <div>
-        <label>Госномер (если есть)</label>
-        <input type="text" name="car_number" placeholder="А369КМ778">
-      </div>
-      <div>
-        <label>Описание</label>
-        <input type="text" name="description" placeholder="Комментарий">
-      </div>
+      <div><label>Дата</label><input type="date" name="tx_date" value="{{ today }}" required></div>
+      <div><label>Счет</label>
+        <select name="account">{% for acc in accounts %}<option value="{{ acc }}">{{ acc }}</option>{% endfor %}</select></div>
+      <div><label>Тип</label>
+        <select name="tx_type"><option value="Расход">Расход</option><option value="Приход">Приход</option></select></div>
+      <div><label>Сумма (₽)</label><input type="number" step="any" name="amount" required placeholder="0.00"></div>
+      <div><label>Категория</label><input type="text" name="category" list="cat-list" value="Запчасти" placeholder="Выберите или введите"></div>
+      <div><label>Госномер (если есть)</label><input type="text" name="car_number" placeholder="А369КМ778"></div>
+      <div><label>Описание</label><input type="text" name="description" placeholder="Комментарий"></div>
     </div>
     <div style="display:flex; gap:8px;">
       <button type="submit" class="btn btn-primary">Сохранить</button>
@@ -74,38 +237,17 @@
   </form>
 </div>
 
-<div id="transfer-card" class="card" style="display:none;">
+<div id="transfer-card" class="card" style="display:none; margin-top:14px;">
   <h3 style="margin-bottom: 12px;">Перемещение между счетами</h3>
   <form method="post" action="/finance/transfer">
     <div class="form-grid">
-      <div>
-        <label>Дата</label>
-        <input type="date" name="tx_date" value="{{ today }}" required>
-      </div>
-      <div>
-        <label>Откуда</label>
-        <select name="from_account">
-          {% for acc in accounts %}
-          <option value="{{ acc }}">{{ acc }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label>Куда</label>
-        <select name="to_account">
-          {% for acc in accounts %}
-          <option value="{{ acc }}">{{ acc }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label>Сумма (₽)</label>
-        <input type="number" step="any" name="amount" required placeholder="0.00">
-      </div>
-      <div>
-        <label>Комментарий</label>
-        <input type="text" name="comment" placeholder="Например: снятие в кассу">
-      </div>
+      <div><label>Дата</label><input type="date" name="tx_date" value="{{ today }}" required></div>
+      <div><label>Откуда</label>
+        <select name="from_account">{% for acc in accounts %}<option value="{{ acc }}">{{ acc }}</option>{% endfor %}</select></div>
+      <div><label>Куда</label>
+        <select name="to_account">{% for acc in accounts %}<option value="{{ acc }}">{{ acc }}</option>{% endfor %}</select></div>
+      <div><label>Сумма (₽)</label><input type="number" step="any" name="amount" required placeholder="0.00"></div>
+      <div><label>Комментарий</label><input type="text" name="comment" placeholder="Например: снятие в кассу"></div>
     </div>
     <div style="display:flex; gap:8px;">
       <button type="submit" class="btn btn-primary">Перевести</button>
@@ -114,45 +256,19 @@
   </form>
 </div>
 
-<div id="edit-tx-card" class="card" style="display:none; border-left: 4px solid var(--primary);">
+<div id="edit-tx-card" class="card" style="display:none; border-left: 4px solid var(--amber); margin-top:14px;">
   <h3 style="margin-bottom: 12px;">Редактировать операцию</h3>
   <form id="edit-tx-form" method="post">
     <div class="form-grid">
-      <div>
-        <label>Дата</label>
-        <input type="date" name="tx_date" id="edit-date" required>
-      </div>
-      <div>
-        <label>Счет</label>
-        <select name="account" id="edit-account">
-          {% for acc in accounts %}
-          <option value="{{ acc }}">{{ acc }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div>
-        <label>Тип</label>
-        <select name="tx_type" id="edit-type">
-          <option value="Расход">Расход</option>
-          <option value="Приход">Приход</option>
-        </select>
-      </div>
-      <div>
-        <label>Сумма (₽)</label>
-        <input type="number" step="any" name="amount" id="edit-amount" required>
-      </div>
-      <div>
-        <label>Категория</label>
-        <input type="text" name="category" id="edit-category" list="cat-list">
-      </div>
-      <div>
-        <label>Госномер</label>
-        <input type="text" name="car_number" id="edit-car">
-      </div>
-      <div>
-        <label>Описание</label>
-        <input type="text" name="description" id="edit-desc">
-      </div>
+      <div><label>Дата</label><input type="date" name="tx_date" id="edit-date" required></div>
+      <div><label>Счет</label>
+        <select name="account" id="edit-account">{% for acc in accounts %}<option value="{{ acc }}">{{ acc }}</option>{% endfor %}</select></div>
+      <div><label>Тип</label>
+        <select name="tx_type" id="edit-type"><option value="Расход">Расход</option><option value="Приход">Приход</option></select></div>
+      <div><label>Сумма (₽)</label><input type="number" step="any" name="amount" id="edit-amount" required></div>
+      <div><label>Категория</label><input type="text" name="category" id="edit-category" list="cat-list"></div>
+      <div><label>Госномер</label><input type="text" name="car_number" id="edit-car"></div>
+      <div><label>Описание</label><input type="text" name="description" id="edit-desc"></div>
     </div>
     <div style="display:flex; gap:8px;">
       <button type="submit" class="btn btn-primary">Обновить</button>
@@ -161,118 +277,16 @@
   </form>
 </div>
 
-<div class="card" style="padding: 14px 18px;">
-  <form method="get" action="/finance" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end;">
-    <div style="min-width:110px;">
-      <label>Год</label>
-      <select name="year" onchange="this.form.submit()">
-        <option value="all" {% if selected_year == 'all' %}selected{% endif %}>Все годы</option>
-        {% for y in years %}
-        <option value="{{ y }}" {% if selected_year == y|string %}selected{% endif %}>{{ y }}</option>
-        {% endfor %}
-      </select>
+<!-- ====== МОДАЛКА: ДАТА НЕ СУЩЕСТВУЕТ ====== -->
+<div class="dds-ov" id="dds-ov">
+  <div class="dds-modal">
+    <h3 style="margin-bottom:8px;">Такой даты не существует</h3>
+    <p class="text-muted" id="dds-modal-text" style="margin-bottom:16px; font-size:13.5px;"></p>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn btn-secondary" onclick="ddsCloseModal()">Отмена</button>
+      <button class="btn btn-primary" onclick="ddsConfirmDate()">Подтвердить</button>
     </div>
-    <div style="min-width:140px;">
-      <label>Месяц</label>
-      <select name="month" onchange="this.form.submit()">
-        <option value="all" {% if selected_month == 'all' %}selected{% endif %}>Весь год</option>
-        {% for m_num, m_name in months %}
-        <option value="{{ m_num }}" {% if selected_month == m_num|string %}selected{% endif %}>{{ m_name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div style="min-width:150px;">
-      <label>Счет</label>
-      <select name="account" onchange="this.form.submit()">
-        <option value="">Все счета</option>
-        {% for acc in accounts %}
-        <option value="{{ acc }}" {% if selected_account == acc %}selected{% endif %}>{{ acc }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div style="min-width:120px;">
-      <label>Тип</label>
-      <select name="tx_type" onchange="this.form.submit()">
-        <option value="">Все типы</option>
-        <option value="Приход" {% if selected_type == 'Приход' %}selected{% endif %}>Приход</option>
-        <option value="Расход" {% if selected_type == 'Расход' %}selected{% endif %}>Расход</option>
-      </select>
-    </div>
-    <div style="flex:1; min-width:180px;">
-      <label>Поиск (госномер, описание)</label>
-      <input type="text" name="q" value="{{ search_q }}" placeholder="Поиск...">
-    </div>
-    <button type="submit" class="btn btn-primary">Найти</button>
-    <a href="/finance?year=all&month=all" class="btn btn-secondary">Всё время</a>
-  </form>
-
-  <div style="display:flex; gap:24px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid var(--border); font-size:14px;">
-    <div>Приход за период: <span class="text-green">+{{ period_income|rub }}</span></div>
-    <div>Расход за период: <span class="text-red">-{{ period_expense|rub }}</span></div>
-    <div>Разница: <strong class="{% if period_net >= 0 %}text-green{% else %}text-red{% endif %}">{% if period_net >= 0 %}+{% endif %}{{ period_net|rub }}</strong></div>
-    <div class="text-muted" style="margin-left:auto;">Операций: {{ transactions|length }}</div>
   </div>
-</div>
-
-<div class="card" style="padding: 0; overflow: hidden;">
-  <table>
-    <thead>
-      <tr>
-        <th>Дата</th>
-        <th>Счет</th>
-        <th>Сумма</th>
-        <th>Категория</th>
-        <th>Госномер</th>
-        <th>Описание</th>
-        <th style="width:120px;">Действия</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for tx in transactions %}
-      <tr data-tx-id="{{ tx.id }}">
-        <td>{{ tx.tx_date.strftime('%d.%m.%Y') }}</td>
-        <td>{{ tx.account }}</td>
-        <td class="{% if tx.tx_type == 'Приход' %}text-green{% else %}text-red{% endif %}" style="white-space:nowrap;">
-          {% if tx.tx_type == 'Приход' %}+{% else %}-{% endif %}{{ tx.amount|rub }}
-        </td>
-        <td>{{ tx.category }}</td>
-        <td><strong>{{ tx.car_number }}</strong></td>
-        <td>
-          {{ tx.description }}
-          {% if tx.order_id %}
-            <span class="badge badge-work" style="margin-left:4px;">Заказ #{{ tx.order_id }}</span>
-          {% endif %}
-        </td>
-        <td>
-          {% if tx.order_id %}
-            <span class="text-muted">Авто из заказа</span>
-          {% else %}
-            <div style="display:flex; gap:4px;">
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                onclick="openEditTx(this)"
-                data-id="{{ tx.id }}"
-                data-date="{{ tx.tx_date.isoformat() }}"
-                data-account="{{ tx.account }}"
-                data-type="{{ tx.tx_type }}"
-                data-amount="{{ tx.amount }}"
-                data-category="{{ tx.category }}"
-                data-car="{{ tx.car_number }}"
-                data-desc="{{ tx.description }}"
-              >Ред.</button>
-              <form method="post" action="/finance/{{ tx.id }}/delete" onsubmit="return confirm('Удалить операцию?');">
-                <button type="submit" class="btn btn-danger btn-sm">×</button>
-              </form>
-            </div>
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="7" style="text-align:center; color:var(--muted); padding:28px;">За выбранный период операций нет</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
 </div>
 
 <script>
@@ -293,8 +307,68 @@ function openEditTx(btn) {
   document.getElementById('edit-tx-card').style.display = 'block';
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
-</script>
 
+/* ---- ДАТЫ: парсинг, валидация, навигация ---- */
+function ddsUrlWith(extra) {
+  const u = new URL(window.location.href);
+  u.search = '';
+  if (extra.on_date) u.searchParams.set('on_date', extra.on_date);
+  if (extra.account) u.searchParams.set('account', extra.account);
+  return u.toString();
+}
+function ddsCurIso() {
+  const inp = document.getElementById('dds-date-inp');
+  const m = (inp.value || '').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (!m) return null;
+  const d = +m[1], mo = +m[2], y = +m[3];
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return {bad: true};
+  return {iso: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`};
+}
+let ddsPending = null;
+function ddsApplyDate() {
+  const inp = document.getElementById('dds-date-inp');
+  inp.classList.remove('bad');
+  const p = ddsCurIso();
+  const cur = window.location.search;
+  const curAcc = new URLSearchParams(cur).get('account') || '';
+  if (!p) { ddsToast('Не понял дату. Формат: дд.мм.гггг (например 22.12.2026)'); inp.classList.add('bad'); return; }
+  if (p.bad) {
+    const m2 = (inp.value || '').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+    const dt = new Date(+m2[3], +m2[2] - 1, 1, 12);
+    dt.setMonth(dt.getMonth() + 1); dt.setDate(0);
+    const fixedIso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    const fixedRu = `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.${dt.getFullYear()}`;
+    ddsPending = fixedIso;
+    document.getElementById('dds-modal-text').textContent = `Даты ${inp.value} не существует. Показать последний день этого месяца — ${fixedRu}?`;
+    document.getElementById('dds-ov').classList.add('show');
+    inp.classList.add('bad');
+    return;
+  }
+  window.location.href = ddsUrlWith({on_date: p.iso, account: curAcc});
+}
+function ddsConfirmDate() {
+  document.getElementById('dds-ov').classList.remove('show');
+  if (ddsPending) { const curAcc = new URLSearchParams(window.location.search).get('account') || '';
+    window.location.href = ddsUrlWith({on_date: ddsPending, account: curAcc}); ddsPending = null; }
+}
+function ddsCloseModal() { document.getElementById('dds-ov').classList.remove('show'); document.getElementById('dds-date-inp').classList.remove('bad'); }
+function ddsIsoShift(iso, k) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + k);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function ddsShift(k) { const p = ddsCurIso(); const iso = (p && p.iso) ? p.iso : '{{ on_date.isoformat() }}';
+  const curAcc = new URLSearchParams(window.location.search).get('account') || '';
+  window.location.href = ddsUrlWith({on_date: ddsIsoShift(iso, k), account: curAcc}); }
+function ddsSetToday() { const n = new Date(); const iso = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+  const curAcc = new URLSearchParams(window.location.search).get('account') || '';
+  window.location.href = ddsUrlWith({on_date: iso, account: curAcc}); }
+function ddsSetYesterday() { const curAcc = new URLSearchParams(window.location.search).get('account') || '';
+  window.location.href = ddsUrlWith({on_date: ddsIsoShift('{{ on_date.isoformat() }}', -1), account: curAcc}); }
+document.getElementById('dds-date-inp').addEventListener('keydown', e => { if (e.key === 'Enter') ddsApplyDate(); });
+function ddsToast(msg) {
+  if (typeof showToast === 'function') { showToast(msg, true); return; }
+  alert(msg);
+}
+</script>
 
 <!-- РЕДАКТИРОВАНИЕ ДАТЫ ОПЕРАЦИИ В ТАБЛИЦЕ ДДС -->
 <style id="dds-date-edit-css">
