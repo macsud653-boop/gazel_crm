@@ -1078,6 +1078,7 @@ body::before {
   <a href="/planner" class="nav-link {% if active == 'planner' %}active{% endif %}">Планер</a>
   <a href="/clients" class="nav-link {% if active == 'clients' %}active{% endif %}">Клиенты и авто</a>
   <a href="/warehouse" class="nav-link {% if active == 'warehouse' %}active{% endif %}">Склад</a>
+  <a href="/warehouse2" class="nav-link {% if active == 'warehouse2' %}active{% endif %}">Склад 2.0</a>
   <a href="/catalog" class="nav-link {% if active == 'catalog' %}active{% endif %}">Справочник</a>
   <a href="/finance" class="nav-link {% if active == 'finance' %}active{% endif %}">Финансы (ДДС)</a>
   <a href="/masters" class="nav-link {% if active == 'masters' %}active{% endif %}">Мастера</a>
@@ -1602,7 +1603,7 @@ document.addEventListener("DOMContentLoaded", () => {
   box.innerHTML = `
     <button type="button" class="btn updater-btn" id="crm-update-btn">
       <span>Обновления</span>
-      <span style="opacity:0.7;">v1.9.5</span>
+      <span style="opacity:0.7;">v1.9.6</span>
     </button>
     <div class="updater-status" id="crm-update-status"></div>
   `;

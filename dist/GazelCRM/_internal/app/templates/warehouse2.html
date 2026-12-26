@@ -1,0 +1,354 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style id="wh2-css">
+  .wh2-toolbar {
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+    padding: 10px 14px; margin-bottom: 12px;
+    border: 1px solid var(--glass-border); border-radius: 14px; background: var(--glass-surface);
+  }
+  .wh2-toolbar form { display: flex; gap: 8px; flex: 1; min-width: 260px; align-items: center; margin: 0; flex-wrap: wrap; }
+  .wh2-toolbar input[type="text"] { flex: 1; min-width: 180px; }
+  .wh2-stats {
+    display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+  }
+  .wh2-stat {
+    flex: 1; min-width: 140px; padding: 10px 14px;
+    border: 1px solid var(--glass-border); border-radius: 12px; background: var(--glass-surface);
+  }
+  .wh2-stat .lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+  .wh2-stat .num { font-size: 20px; font-weight: 800; margin-top: 2px; }
+  .wh2-table { width: 100%; border-collapse: collapse; }
+  .wh2-table th, .wh2-table td { padding: 8px 10px; vertical-align: middle; }
+  .wh2-table tbody tr.wh2-row { cursor: pointer; border-top: 1px solid var(--glass-border); }
+  .wh2-table tbody tr.wh2-row:hover { background: rgba(148,163,184,0.08); }
+  .wh2-row .wh2-name { max-width: 420px; white-space: normal; word-break: break-word; line-height: 1.3; }
+  .wh2-row .wh2-code { white-space: nowrap; color: var(--text-muted); font-size: 12px; }
+  .wh2-row .wh2-qty { font-weight: 700; white-space: nowrap; }
+  .wh2-row .wh2-qty.zero { color: var(--warn-text); }
+  .wh2-row .wh2-price { white-space: nowrap; }
+  .wh2-dup-note { font-size: 11px; color: var(--warn-text); margin-top: 2px; }
+  .wh2-lots-row td { background: rgba(148,163,184,0.06); padding: 10px 14px; }
+  .wh2-lots-title { font-weight: 700; font-size: 13px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+  .wh2-lots-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .wh2-lots-table th, .wh2-lots-table td { padding: 5px 8px; border-top: 1px solid var(--glass-border); white-space: nowrap; }
+  .wh2-lots-table td.lots-name { white-space: normal; word-break: break-word; }
+  .wh2-modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 60;
+    align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto;
+  }
+  .wh2-modal-overlay.open { display: flex; }
+  .wh2-modal {
+    width: 100%; max-width: 560px; border: 1px solid var(--glass-border); border-radius: 16px;
+    background: var(--glass-surface); box-shadow: 0 24px 60px rgba(0,0,0,0.45); padding: 18px 20px;
+  }
+  .wh2-modal h3 { margin: 0 0 12px; font-size: 16px; }
+  .wh2-modal .frow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .wh2-modal .frow.single { grid-template-columns: 1fr; }
+  .wh2-modal label { font-size: 11.5px; color: var(--text-muted); display: block; margin-bottom: 3px; }
+  .wh2-modal .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .wh2-pager { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 14px 0; flex-wrap: wrap; }
+  .wh2-pager .pc { color: var(--text-muted); font-size: 13px; }
+  .wh2-msg { padding: 10px 14px; border-radius: 12px; margin-bottom: 12px; font-size: 14px; }
+  .wh2-msg.ok { border: 1px solid rgba(16,185,129,.35); background: rgba(16,185,129,.10); color: #6ee7b7; }
+  .wh2-msg.err { border: 1px solid rgba(239,68,68,.35); background: rgba(239,68,68,.10); color: #fca5a5; }
+</style>
+
+{% if msg %}<div class="wh2-msg ok">{{ msg }}</div>{% endif %}
+{% if err %}<div class="wh2-msg err">{{ err }}</div>{% endif %}
+
+<div class="wh2-toolbar">
+  <form method="get" action="/warehouse2">
+    <input type="text" name="q" value="{{ search_q }}" placeholder="Поиск: артикул, название, код…" />
+    <select name="category">
+      <option value="">Все категории</option>
+      {% for c in categories %}
+      <option value="{{ c }}" {% if c == current_category %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </select>
+    <select name="filter_mode">
+      <option value="">Все позиции</option>
+      <option value="in_stock" {% if filter_mode == 'in_stock' %}selected{% endif %}>В наличии</option>
+      <option value="out_of_stock" {% if filter_mode == 'out_of_stock' %}selected{% endif %}>Без остатка</option>
+    </select>
+    <button type="submit" class="btn">Найти</button>
+  </form>
+  <a href="/warehouse2/inventory" class="btn">📋 Инвентаризация</a>
+  <button type="button" class="btn" onclick="wh2OpenPartModal(null)">+ Добавить позицию</button>
+</div>
+
+<div class="wh2-stats">
+  <div class="wh2-stat"><div class="lbl">Позиций в выборке</div><div class="num">{{ total_count }}</div></div>
+  <div class="wh2-stat"><div class="lbl">С остатком</div><div class="num">{{ in_stock_count }}</div></div>
+  <div class="wh2-stat"><div class="lbl">Единиц всего</div><div class="num">{{ total_units }}</div></div>
+</div>
+
+<table class="wh2-table">
+  <thead>
+    <tr>
+      <th style="width:90px">Код</th>
+      <th style="width:150px">Артикул</th>
+      <th>Наименование</th>
+      <th style="width:90px">Кол-во</th>
+      <th style="width:110px">Закупка</th>
+      <th style="width:110px">Продажа</th>
+      <th style="width:120px">Действия</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for p in parts %}
+    {% set st = stock_map.get(p.id, 0) %}
+    <tr class="wh2-row" data-part-id="{{ p.id }}" onclick="wh2ToggleLots({{ p.id }}, this)">
+      <td class="wh2-code">{{ p.internal_code }}</td>
+      <td class="wh2-code">{{ p.article or '—' }}</td>
+      <td class="wh2-name">
+        {{ p.name }}
+        {% if p.note %}<div class="wh2-dup-note">{{ p.note }}</div>{% endif %}
+      </td>
+      <td class="wh2-qty {% if st <= 0 %}zero{% endif %}">{{ '%g'|format(st) }} {{ p.unit }}</td>
+      <td class="wh2-price">{% if p.buy_price %}{{ '%.2f'|format(p.buy_price) }} ₽{% else %}—{% endif %}</td>
+      <td class="wh2-price">{% if p.sell_price %}{{ '%.2f'|format(p.sell_price) }} ₽{% else %}—{% endif %}</td>
+      <td onclick="event.stopPropagation()">
+        <button type="button" class="btn" onclick="wh2OpenPartModal({{ p.id }}, this)">Ред.</button>
+      </td>
+    </tr>
+    <tr class="wh2-lots-row" id="wh2-lots-{{ p.id }}" style="display:none"><td colspan="7"></td></tr>
+  {% endfor %}
+  {% if not parts %}
+    <tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding: 24px 0;">Ничего не найдено</td></tr>
+  {% endif %}
+  </tbody>
+</table>
+
+{% if pages > 1 %}
+<div class="wh2-pager">
+  {% set qurl = '/warehouse2?q=' ~ (search_q|urlencode) ~ '&category=' ~ (current_category|urlencode) ~ '&filter_mode=' ~ filter_mode ~ '&' %}
+  {% if page > 1 %}<a class="btn" href="{{ qurl }}page={{ page - 1 }}">← Назад</a>{% endif %}
+  <span class="pc">Стр. {{ page }} из {{ pages }}</span>
+  {% if page < pages %}<a class="btn" href="{{ qurl }}page={{ page + 1 }}">Вперёд →</a>{% endif %}
+</div>
+{% endif %}
+
+<div class="wh2-modal-overlay" id="wh2-part-overlay" onclick="if (event.target === this) wh2CloseModal()">
+  <div class="wh2-modal">
+    <h3 id="wh2-part-title">Новая позиция</h3>
+    <form id="wh2-part-form" onsubmit="return wh2SavePart(event)">
+      <input type="hidden" id="wh2-f-id" value="" />
+      <div class="frow single"><div><label>Наименование</label><input type="text" id="wh2-f-name" required /></div></div>
+      <div class="frow">
+        <div><label>Артикул</label><input type="text" id="wh2-f-article" /></div>
+        <div><label>Категория</label>
+          <select id="wh2-f-category">
+            {% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="frow">
+        <div><label>Единица</label><input type="text" id="wh2-f-unit" value="шт" /></div>
+        <div><label>Мин. остаток</label><input type="text" id="wh2-f-minqty" value="0" /></div>
+      </div>
+      <div class="frow">
+        <div><label>Цена закупки, ₽</label><input type="text" id="wh2-f-buy" /></div>
+        <div><label>Цена продажи, ₽</label><input type="text" id="wh2-f-sell" /></div>
+      </div>
+      <div class="frow single"><div><label>Примечание</label><input type="text" id="wh2-f-note" /></div></div>
+      <div class="actions">
+        <button type="button" class="btn" onclick="wh2CloseModal()">Отмена</button>
+        <button type="submit" class="btn">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="wh2-modal-overlay" id="wh2-lot-overlay" onclick="if (event.target === this) wh2CloseModal()">
+  <div class="wh2-modal">
+    <h3 id="wh2-lot-title">Партия</h3>
+    <div id="wh2-lot-info" style="font-size:13px; color: var(--text-muted); margin-bottom: 10px;"></div>
+    <form id="wh2-lot-form" onsubmit="return wh2SaveLot(event)">
+      <input type="hidden" id="wh2-l-id" value="" />
+      <input type="hidden" id="wh2-l-part" value="" />
+      <div class="frow">
+        <div><label>Количество</label><input type="text" id="wh2-l-qty" required /></div>
+        <div><label>Дата партии</label><input type="date" id="wh2-l-date" value="{{ today }}" /></div>
+      </div>
+      <div class="frow">
+        <div><label>Цена закупки партии, ₽</label><input type="text" id="wh2-l-buy" /></div>
+        <div><label>Цена продажи партии, ₽</label><input type="text" id="wh2-l-sell" /></div>
+      </div>
+      <div class="frow single"><div><label>Накладная / комментарий</label><input type="text" id="wh2-l-ref" /></div></div>
+      <div class="actions">
+        <button type="button" class="btn" onclick="wh2CloseModal()">Отмена</button>
+        <button type="submit" class="btn">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function _wh2Price(v) {
+  const n = parseFloat(String(v).replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+
+function wh2CloseModal() {
+  document.getElementById('wh2-part-overlay').classList.remove('open');
+  document.getElementById('wh2-lot-overlay').classList.remove('open');
+}
+
+async function wh2OpenPartModal(id) {
+  const overlay = document.getElementById('wh2-part-overlay');
+  document.getElementById('wh2-part-title').textContent = id ? 'Редактирование позиции' : 'Новая позиция';
+  document.getElementById('wh2-f-id').value = id || '';
+  if (id) {
+    const resp = await fetch(`/warehouse2/api/parts/${id}/lots`);
+    const data = await resp.json();
+    const p = data.part || {};
+    document.getElementById('wh2-f-name').value = p.name || '';
+    document.getElementById('wh2-f-article').value = p.article || '';
+    document.getElementById('wh2-f-category').value = p.category || 'Запчасти';
+    document.getElementById('wh2-f-unit').value = p.unit || 'шт';
+    document.getElementById('wh2-f-minqty').value = p.min_qty || 0;
+    document.getElementById('wh2-f-buy').value = p.buy_price || '';
+    document.getElementById('wh2-f-sell').value = p.sell_price || '';
+    document.getElementById('wh2-f-note').value = p.note || '';
+  } else {
+    ['wh2-f-name','wh2-f-article','wh2-f-buy','wh2-f-sell','wh2-f-note'].forEach(i => document.getElementById(i).value = '');
+    document.getElementById('wh2-f-unit').value = 'шт';
+    document.getElementById('wh2-f-minqty').value = '0';
+  }
+  overlay.classList.add('open');
+}
+
+async function wh2SavePart(ev) {
+  ev.preventDefault();
+  const id = document.getElementById('wh2-f-id').value;
+  const fd = new FormData();
+  fd.append('name', document.getElementById('wh2-f-name').value.trim());
+  fd.append('article', document.getElementById('wh2-f-article').value.trim());
+  fd.append('category', document.getElementById('wh2-f-category').value);
+  fd.append('unit', document.getElementById('wh2-f-unit').value.trim() || 'шт');
+  fd.append('min_qty', document.getElementById('wh2-f-minqty').value || '0');
+  fd.append('buy_price', document.getElementById('wh2-f-buy').value);
+  fd.append('sell_price', document.getElementById('wh2-f-sell').value);
+  fd.append('note', document.getElementById('wh2-f-note').value.trim());
+  const url = id ? `/warehouse2/api/parts/${id}` : '/warehouse2/api/parts';
+  const resp = await fetch(url, { method: 'POST', body: fd });
+  const data = await resp.json();
+  if (!data.ok) { alert(data.error || 'Ошибка сохранения'); return false; }
+  location.reload();
+  return false;
+}
+
+function wh2ToggleLots(id, tr) {
+  const row = document.getElementById('wh2-lots-' + id);
+  if (row.classList.contains('open')) {
+    row.classList.remove('open');
+    row.style.display = 'none';
+  } else {
+    wh2LoadLots(id, row);
+    row.classList.add('open');
+    row.style.display = '';
+  }
+}
+
+async function wh2LoadLots(id, row) {
+  const resp = await fetch(`/warehouse2/api/parts/${id}/lots`);
+  const data = await resp.json();
+  if (!data.ok) return;
+  const p = data.part;
+  const lots = data.lots;
+  let rows = '';
+  if (!lots.length) {
+    rows = '<tr><td colspan="6" style="color: var(--text-muted)">Партий пока нет — остаток 0. Добавь первую партию или проведи инвентаризацию.</td></tr>';
+  } else {
+    rows = lots.map(l => `
+      <tr>
+        <td>${wh2FmtDate(l.created_at)}</td>
+        <td class="lots-name">${l.source_ref || l.source || ''}</td>
+        <td><b>${l.qty}</b> ${p.unit}</td>
+        <td>${l.buy_price ? l.buy_price.toFixed(2) + ' ₽' : '—'}</td>
+        <td>${l.sell_price ? l.sell_price.toFixed(2) + ' ₽' : '—'}</td>
+        <td>
+          <button type="button" class="btn" onclick="wh2OpenLotModal(${l.id}, ${p.id})">Ред.</button>
+          <button type="button" class="btn" onclick="wh2DeleteLot(${l.id}, ${p.id})">✕</button>
+        </td>
+      </tr>`).join('');
+  }
+  row.innerHTML = `<td colspan="7">
+    <div class="wh2-lots-title">
+      Партии (${lots.length}) — всего: <b>${data.stock}</b> ${p.unit}
+      <span style="color: var(--text-muted); font-weight:400;">| справочный остаток 1С: ${p.ref_stock}</span>
+      <button type="button" class="btn" onclick="wh2OpenLotModal(null, ${p.id})" style="margin-left:auto">+ Партия</button>
+    </div>
+    <table class="wh2-lots-table">
+      <thead><tr><th>Дата</th><th>Накладная / комментарий</th><th>Кол-во</th><th>Закупка</th><th>Продажа</th><th style="width:130px"></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </td>`;
+}
+
+function wh2FmtDate(s) {
+  if (!s) return '—';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    const [d, m, y] = s.slice(0, 10).split('-');
+    return `${d}.${m}.${y}`;
+  }
+  return s;
+}
+
+async function wh2OpenLotModal(lotId, partId) {
+  document.getElementById('wh2-l-id').value = lotId || '';
+  document.getElementById('wh2-l-part').value = partId || '';
+  document.getElementById('wh2-lot-title').textContent = lotId ? 'Редактирование партии' : 'Новая партия';
+  if (lotId) {
+    const resp = await fetch(`/warehouse2/api/parts/${partId}/lots`);
+    const data = await resp.json();
+    const l = (data.lots || []).find(x => x.id === lotId);
+    if (l) {
+      document.getElementById('wh2-l-qty').value = l.qty;
+      document.getElementById('wh2-l-buy').value = l.buy_price || '';
+      document.getElementById('wh2-l-sell').value = l.sell_price || '';
+      document.getElementById('wh2-l-ref').value = l.source_ref || '';
+      if (/^\d{4}-\d{2}-\d{2}/.test(l.created_at || '')) {
+        document.getElementById('wh2-l-date').value = l.created_at.slice(0, 10);
+      }
+    }
+    document.getElementById('wh2-lot-info').textContent = `${data.part.internal_code} — ${data.part.name}`;
+  } else {
+    document.getElementById('wh2-l-qty').value = '';
+    document.getElementById('wh2-l-buy').value = '';
+    document.getElementById('wh2-l-sell').value = '';
+    document.getElementById('wh2-l-ref').value = '';
+    document.getElementById('wh2-lot-info').textContent = '';
+  }
+  document.getElementById('wh2-lot-overlay').classList.add('open');
+}
+
+async function wh2SaveLot(ev) {
+  ev.preventDefault();
+  const lotId = document.getElementById('wh2-l-id').value;
+  const partId = document.getElementById('wh2-l-part').value;
+  const fd = new FormData();
+  fd.append('qty', document.getElementById('wh2-l-qty').value);
+  fd.append('buy_price', document.getElementById('wh2-l-buy').value);
+  fd.append('sell_price', document.getElementById('wh2-l-sell').value);
+  fd.append('source_ref', document.getElementById('wh2-l-ref').value);
+  fd.append('lot_date', document.getElementById('wh2-l-date').value);
+  const url = lotId ? `/warehouse2/api/lots/${lotId}` : `/warehouse2/api/parts/${partId}/lots`;
+  const resp = await fetch(url, { method: 'POST', body: fd });
+  const data = await resp.json();
+  if (!data.ok) { alert(data.error || 'Ошибка сохранения'); return false; }
+  location.reload();
+  return false;
+}
+
+async function wh2DeleteLot(lotId, partId) {
+  if (!confirm('Удалить эту партию?')) return;
+  const resp = await fetch(`/warehouse2/api/lots/${lotId}/delete`, { method: 'POST' });
+  const data = await resp.json();
+  if (!data.ok) { alert(data.error || 'Ошибка удаления'); return; }
+  location.reload();
+}
+</script>
+
+{% endblock %}

@@ -2273,6 +2273,26 @@ def warehouse_page(
         models.StockMovement.move_date.desc(), models.StockMovement.id.desc()
     ).limit(40).all()
 
+    # Для кнопки "Оплатить в ДДС": сумма к оплате по каждой незакрытой позиции
+    # (для импортных накладных — суммарная задолженность всей накладной)
+    pay_info = {}
+    receipt_groups = {}
+    for _mv in movements:
+        if _mv.move_type == "Приход" and not _mv.transaction_id:
+            _m = re.search(r"warehouse_receipt_(\d+)", _mv.comment or "")
+            if _m:
+                receipt_groups.setdefault(_m.group(1), []).append(_mv)
+            else:
+                pay_info[_mv.id] = {
+                    "amount": round((_mv.quantity or 0.0) * (_mv.buy_price or 0.0), 2),
+                    "receipt": "",
+                    "count": 1,
+                }
+    for _key, _lst in receipt_groups.items():
+        _amt = round(sum((g.quantity or 0.0) * (g.buy_price or 0.0) for g in _lst), 2)
+        for g in _lst:
+            pay_info[g.id] = {"amount": _amt, "receipt": _key, "count": len(_lst)}
+
     parts_json = [
         {
             "id": p.id,
@@ -2303,6 +2323,7 @@ def warehouse_page(
             "all_parts": all_parts,
             "parts_json": parts_json,
             "movements": movements,
+            "pay_info": pay_info,
             "categories": models.PART_CATEGORIES,
             "accounts": models.ACCOUNTS,
             "current_category": category or "",
@@ -2446,6 +2467,100 @@ def warehouse_receive(
     ))
     db.commit()
     return _warehouse_redirect(ret_mode, ret_q, ret_cat, msg=f"Приход оформлен: {part.name} (+{format_qty(qty)} {part.unit})")
+
+
+@app.post("/warehouse/movement/pay")
+def warehouse_movement_pay(
+    movement_id: int = Form(...),
+    dds_account: str = Form("Расчетный счет"),
+    dds_date: str = Form(""),
+    dds_category: str = Form("Запчасти"),
+    dds_amount: Optional[float] = Form(None),
+    ret_mode: str = Form(""),
+    ret_q: str = Form(""),
+    ret_cat: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Записать оплату закупки в ДДС и привязать операцию к приходам склада.
+
+    Если приход из импортной накладной (warehouse_receipt_NNN) — оплачивается вся
+    накладная одной операцией и привязывается ко всем её незакрытым позициям.
+    Если введённая сумма отличается от суммы накладной — создаётся частичная
+    оплата без привязки (позиции останутся неоплаченными).
+    """
+    mv = db.query(models.StockMovement).filter(models.StockMovement.id == movement_id).first()
+    if not mv or mv.move_type != "Приход":
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Движение не найдено или не является приходом")
+    if mv.transaction_id:
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="По этой позиции оплата в ДДС уже записана")
+
+    try:
+        pay_date = date.fromisoformat(dds_date) if dds_date else mv.move_date
+    except ValueError:
+        pay_date = mv.move_date
+
+    receipt_key = None
+    m_ = re.search(r"warehouse_receipt_(\d+)", mv.comment or "")
+    if m_:
+        receipt_key = m_.group(1)
+
+    if receipt_key:
+        group = [
+            g
+            for g in db.query(models.StockMovement)
+            .filter(models.StockMovement.move_type == "Приход")
+            .filter(models.StockMovement.transaction_id.is_(None))
+            .all()
+            if re.search(rf"warehouse_receipt_{receipt_key}\b", g.comment or "")
+        ]
+    else:
+        group = [mv]
+
+    if not group:
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Не удалось определить позиции для оплаты")
+    group_total = round(sum((g.quantity or 0.0) * (g.buy_price or 0.0) for g in group), 2)
+    if group_total <= 0:
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Сумма закупки должна быть больше 0")
+
+    amount = round(float(dds_amount) if dds_amount is not None else group_total, 2)
+    if amount <= 0:
+        return _warehouse_redirect(ret_mode, ret_q, ret_cat, err="Сумма оплаты должна быть больше 0")
+    full_payment = abs(amount - group_total) < 0.01
+
+    if receipt_key:
+        names = ", ".join(
+            (g.part.name if g.part else "?") + f" × {format_qty(g.quantity)}"
+            for g in group[:3]
+        )
+        if len(group) > 3:
+            names += "…"
+        partial = "" if full_payment else " (частичная оплата)"
+        desc = f"Оплата накладной № {receipt_key} ({len(group)} поз.): {names}{partial}"
+    else:
+        inv_part = f" (накл. № {mv.invoice_number})" if (mv.invoice_number or "").strip() else ""
+        sup_part = f" от {mv.supplier}" if (mv.supplier or "").strip() else ""
+        partial = "" if full_payment else " (частичная оплата)"
+        desc = f"Закупка на склад{inv_part}{sup_part}: {mv.part.name if mv.part else '?'} × {format_qty(mv.quantity)}{partial}"
+
+    tx = models.Transaction(
+        tx_date=pay_date,
+        account=dds_account,
+        tx_type="Расход",
+        amount=amount,
+        category=dds_category.strip() or "Запчасти",
+        description=desc,
+        edited_by="Склад",
+    )
+    db.add(tx)
+    db.flush()
+    if full_payment:
+        for g in group:
+            g.transaction_id = tx.id
+    db.commit()
+    msg = f"Оплата записана в ДДС: {format_rub(amount)} ({dds_account})"
+    if not full_payment:
+        msg += f". Частичная оплата: {format_rub(amount)} из {format_rub(group_total)} — остаток можно записать позже той же кнопкой"
+    return _warehouse_redirect(ret_mode, ret_q, ret_cat, msg=msg)
 
 
 @app.post("/warehouse/{part_id}/edit")
@@ -2838,6 +2953,422 @@ def warehouse_print(request: Request, mode: str = "all", db: Session = Depends(g
     )
 
 
+
+
+# ==================== СКЛАД 2.0: НОМЕНКЛАТУРА С ПАРТИЯМИ (добавлено 25.12.2026) ====================
+
+WH2_PER_PAGE = 100
+
+
+def _part2_redirect(msg: str = "", err: str = "") -> RedirectResponse:
+    params = {}
+    if msg:
+        params["msg"] = msg
+    if err:
+        params["err"] = err
+    qs = urlencode(params)
+    return RedirectResponse("/warehouse2" + (("?" + qs) if qs else ""), status_code=303)
+
+
+def _part2_user(request: Request) -> str:
+    user = getattr(request.state, "user", None)
+    return (user.username or "") if user else ""
+
+
+def _part2_stock_map(db: Session, ids) -> dict:
+    ids = list(ids or [])
+    if not ids:
+        return {}
+    rows = (
+        db.query(models.Part2Lot.part_id, func.sum(models.Part2Lot.qty))
+        .filter(models.Part2Lot.part_id.in_(ids))
+        .group_by(models.Part2Lot.part_id)
+        .all()
+    )
+    return {r[0]: round(r[1] or 0.0, 3) for r in rows}
+
+
+def _generate_part2_code(db: Session) -> str:
+    existing = {(r[0] or "").strip().upper() for r in db.query(models.Part2.internal_code).all() if r[0]}
+    num = db.query(models.Part2).count() + 1
+    while True:
+        candidate = f"ГЗ-{20000 + num:05d}"
+        if candidate not in existing:
+            return candidate
+        num += 1
+
+
+@app.get("/warehouse2", response_class=HTMLResponse)
+def warehouse2_page(
+    request: Request,
+    q: str = "",
+    category: str = "",
+    filter_mode: str = "",
+    page: int = 1,
+    msg: str = "",
+    err: str = "",
+    db: Session = Depends(get_db),
+):
+    q_clean = (q or "").strip().lower()
+    mode = filter_mode if filter_mode in ("in_stock", "out_of_stock", "all", "") else ""
+
+    base_q = db.query(models.Part2)
+    if category:
+        base_q = base_q.filter(models.Part2.category == category)
+    if q_clean:
+        like = f"%{q_clean}%"
+        base_q = base_q.filter(
+            (func.lower(models.Part2.name).like(like))
+            | (func.lower(func.ifnull(models.Part2.article, "")).like(like))
+            | (func.lower(func.ifnull(models.Part2.internal_code, "")).like(like))
+        )
+    if mode == "in_stock":
+        base_q = base_q.filter(
+            models.Part2.id.in_(
+                db.query(models.Part2Lot.part_id)
+                .group_by(models.Part2Lot.part_id)
+                .having(func.sum(models.Part2Lot.qty) > 0.0001)
+            )
+        )
+    elif mode == "out_of_stock":
+        base_q = base_q.filter(
+            ~models.Part2.id.in_(
+                db.query(models.Part2Lot.part_id)
+                .group_by(models.Part2Lot.part_id)
+                .having(func.sum(models.Part2Lot.qty) > 0.0001)
+            )
+        )
+
+    total_count = base_q.count()
+    pages = max(1, (total_count + WH2_PER_PAGE - 1) // WH2_PER_PAGE)
+    page = min(max(1, page), pages)
+    rows = (
+        base_q.order_by(models.Part2.name.asc())
+        .offset((page - 1) * WH2_PER_PAGE)
+        .limit(WH2_PER_PAGE)
+        .all()
+    )
+    stock_map = _part2_stock_map(db, [p.id for p in rows])
+
+    # Сводка по отфильтрованной выборке (по всем карточкам, не только странице)
+    all_ids = [r[0] for r in base_q.with_entities(models.Part2.id).all()]
+    full_stock = _part2_stock_map(db, all_ids)
+    in_stock_count = sum(1 for v in full_stock.values() if v > 0.0001)
+    total_units = round(sum(v for v in full_stock.values() if v > 0), 2)
+
+    return templates.TemplateResponse(
+        request=request,
+        name="warehouse2.html",
+        context={
+            "page_title": "Склад 2.0",
+            "active": "warehouse2",
+            "parts": rows,
+            "stock_map": stock_map,
+            "categories": models.PART2_CATEGORIES,
+            "current_category": category or "",
+            "filter_mode": mode,
+            "search_q": q or "",
+            "page": page,
+            "pages": pages,
+            "total_count": total_count,
+            "in_stock_count": in_stock_count,
+            "total_units": total_units,
+            "today": date.today().isoformat(),
+            "msg": msg,
+            "err": err,
+        },
+    )
+
+
+@app.get("/warehouse2/api/parts/{part_id}/lots")
+def warehouse2_api_lots(part_id: int, db: Session = Depends(get_db)):
+    part = db.query(models.Part2).filter(models.Part2.id == part_id).first()
+    if not part:
+        return {"ok": False, "error": "Карточка не найдена"}
+    lots = (
+        db.query(models.Part2Lot)
+        .filter(models.Part2Lot.part_id == part_id)
+        .order_by(models.Part2Lot.created_at.asc(), models.Part2Lot.id.asc())
+        .all()
+    )
+    return {
+        "ok": True,
+        "part": {
+            "id": part.id,
+            "internal_code": part.internal_code or "",
+            "article": part.article or "",
+            "name": part.name,
+            "unit": part.unit or "шт",
+            "buy_price": part.buy_price or 0.0,
+            "sell_price": part.sell_price or 0.0,
+            "category": part.category or "",
+            "min_qty": part.min_qty or 0.0,
+            "note": part.note or "",
+            "ref_stock": part.ref_stock or 0.0,
+        },
+        "stock": round(sum((l.qty or 0.0) for l in lots), 3),
+        "lots": [
+            {
+                "id": l.id,
+                "qty": l.qty or 0.0,
+                "buy_price": l.buy_price or 0.0,
+                "sell_price": l.sell_price or 0.0,
+                "source": l.source or "",
+                "source_ref": l.source_ref or "",
+                "created_at": l.created_at or "",
+            }
+            for l in lots
+        ],
+    }
+
+
+@app.post("/warehouse2/api/parts")
+def warehouse2_api_part_create(
+    request: Request,
+    name: str = Form(""),
+    article: str = Form(""),
+    unit: str = Form("шт"),
+    category: str = Form("Запчасти"),
+    buy_price: str = Form(""),
+    sell_price: str = Form(""),
+    min_qty: str = Form("0"),
+    note: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    p_name = (name or "").strip()
+    if not p_name:
+        return {"ok": False, "error": "Укажите наименование"}
+    part = models.Part2(
+        internal_code=_generate_part2_code(db),
+        article=(article or "").strip(),
+        name=p_name,
+        category=(category or "Запчасти").strip() or "Запчасти",
+        unit=(unit or "шт").strip() or "шт",
+        buy_price=_parse_float(buy_price),
+        sell_price=_parse_float(sell_price),
+        min_qty=_parse_float(min_qty),
+        note=(note or "").strip(),
+        active=1,
+        created_at=datetime.now().strftime("%d.%m.%Y %H:%M"),
+        edited_by=_part2_user(request),
+    )
+    db.add(part)
+    db.commit()
+    return {"ok": True, "id": part.id, "internal_code": part.internal_code}
+
+
+@app.post("/warehouse2/api/parts/{part_id}")
+def warehouse2_api_part_edit(
+    request: Request,
+    part_id: int,
+    name: str = Form(""),
+    article: str = Form(""),
+    unit: str = Form("шт"),
+    category: str = Form("Запчасти"),
+    buy_price: str = Form(""),
+    sell_price: str = Form(""),
+    min_qty: str = Form("0"),
+    note: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    part = db.query(models.Part2).filter(models.Part2.id == part_id).first()
+    if not part:
+        return {"ok": False, "error": "Карточка не найдена"}
+    p_name = (name or "").strip()
+    if not p_name:
+        return {"ok": False, "error": "Укажите наименование"}
+    part.name = p_name
+    part.article = (article or "").strip()
+    part.unit = (unit or "шт").strip() or "шт"
+    part.category = (category or "Запчасти").strip() or "Запчасти"
+    part.buy_price = _parse_float(buy_price)
+    part.sell_price = _parse_float(sell_price)
+    part.min_qty = _parse_float(min_qty)
+    part.note = (note or "").strip()
+    part.edited_by = _part2_user(request)
+    db.commit()
+    return {"ok": True, "id": part.id}
+
+
+@app.post("/warehouse2/api/parts/{part_id}/delete")
+def warehouse2_api_part_delete(part_id: int, db: Session = Depends(get_db)):
+    part = db.query(models.Part2).filter(models.Part2.id == part_id).first()
+    if not part:
+        return {"ok": False, "error": "Карточка не найдена"}
+    name = part.name
+    db.delete(part)
+    db.commit()
+    return {"ok": True, "message": f"Карточка «{name}» удалена"}
+
+
+@app.post("/warehouse2/api/parts/{part_id}/lots")
+def warehouse2_api_lot_add(
+    request: Request,
+    part_id: int,
+    qty: str = Form(""),
+    buy_price: str = Form(""),
+    sell_price: str = Form(""),
+    source_ref: str = Form(""),
+    lot_date: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    part = db.query(models.Part2).filter(models.Part2.id == part_id).first()
+    if not part:
+        return {"ok": False, "error": "Карточка не найдена"}
+    q = _parse_float(qty)
+    if q == 0:
+        return {"ok": False, "error": "Количество партии не должно быть нулевым"}
+    lot = models.Part2Lot(
+        part_id=part.id,
+        qty=round(q, 3),
+        buy_price=_parse_float(buy_price) if buy_price.strip() else (part.buy_price or 0.0),
+        sell_price=_parse_float(sell_price) if sell_price.strip() else (part.sell_price or 0.0),
+        source="receipt",
+        source_ref=(source_ref or "").strip(),
+        created_at=lot_date.strip() or date.today().isoformat(),
+        edited_by=_part2_user(request),
+    )
+    db.add(lot)
+    db.commit()
+    return {"ok": True, "id": lot.id}
+
+
+@app.post("/warehouse2/api/lots/{lot_id}")
+def warehouse2_api_lot_edit(
+    request: Request,
+    lot_id: int,
+    qty: str = Form(""),
+    buy_price: str = Form(""),
+    sell_price: str = Form(""),
+    source_ref: str = Form(""),
+    lot_date: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    lot = db.query(models.Part2Lot).filter(models.Part2Lot.id == lot_id).first()
+    if not lot:
+        return {"ok": False, "error": "Партия не найдена"}
+    q = _parse_float(qty)
+    if q == 0:
+        return {"ok": False, "error": "Количество партии не должно быть нулевым"}
+    lot.qty = round(q, 3)
+    lot.buy_price = _parse_float(buy_price) if buy_price.strip() else (lot.buy_price or 0.0)
+    lot.sell_price = _parse_float(sell_price) if sell_price.strip() else (lot.sell_price or 0.0)
+    lot.source_ref = (source_ref or "").strip()
+    if lot_date.strip():
+        lot.created_at = lot_date.strip()
+    lot.edited_by = _part2_user(request)
+    db.commit()
+    return {"ok": True, "id": lot.id}
+
+
+@app.post("/warehouse2/api/lots/{lot_id}/delete")
+def warehouse2_api_lot_delete(lot_id: int, db: Session = Depends(get_db)):
+    lot = db.query(models.Part2Lot).filter(models.Part2Lot.id == lot_id).first()
+    if not lot:
+        return {"ok": False, "error": "Партия не найдена"}
+    db.delete(lot)
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/warehouse2/inventory", response_class=HTMLResponse)
+def warehouse2_inventory(
+    request: Request,
+    q: str = "",
+    category: str = "",
+    page: int = 1,
+    msg: str = "",
+    err: str = "",
+    db: Session = Depends(get_db),
+):
+    q_clean = (q or "").strip().lower()
+    base_q = db.query(models.Part2)
+    if category:
+        base_q = base_q.filter(models.Part2.category == category)
+    if q_clean:
+        like = f"%{q_clean}%"
+        base_q = base_q.filter(
+            (func.lower(models.Part2.name).like(like))
+            | (func.lower(func.ifnull(models.Part2.article, "")).like(like))
+            | (func.lower(func.ifnull(models.Part2.internal_code, "")).like(like))
+        )
+    total_count = base_q.count()
+    pages = max(1, (total_count + WH2_PER_PAGE - 1) // WH2_PER_PAGE)
+    page = min(max(1, page), pages)
+    rows = (
+        base_q.order_by(models.Part2.name.asc())
+        .offset((page - 1) * WH2_PER_PAGE)
+        .limit(WH2_PER_PAGE)
+        .all()
+    )
+    stock_map = _part2_stock_map(db, [p.id for p in rows])
+    return templates.TemplateResponse(
+        request=request,
+        name="warehouse2_inventory.html",
+        context={
+            "page_title": "Инвентаризация — Склад 2.0",
+            "active": "warehouse2",
+            "parts": rows,
+            "stock_map": stock_map,
+            "categories": models.PART2_CATEGORIES,
+            "current_category": category or "",
+            "search_q": q or "",
+            "page": page,
+            "pages": pages,
+            "total_count": total_count,
+            "msg": msg,
+            "err": err,
+        },
+    )
+
+
+@app.post("/warehouse2/inventory/apply")
+def warehouse2_inventory_apply(
+    request: Request,
+    payload: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    try:
+        items = json.loads(payload or "[]")
+    except Exception:
+        return _part2_redirect(err="Не удалось прочитать данные инвентаризации")
+    if not isinstance(items, list):
+        return _part2_redirect(err="Некорректный формат данных инвентаризации")
+    author = _part2_user(request) or "Инвентаризация"
+    applied = []
+    for it in items:
+        try:
+            pid = int(it.get("id", 0))
+            fact = round(float(it.get("fact", 0)), 3)
+        except Exception:
+            continue
+        if not pid:
+            continue
+        part = db.query(models.Part2).filter(models.Part2.id == pid).first()
+        if not part:
+            continue
+        current = round(sum((l.qty or 0.0) for l in part.lots), 3)
+        delta = round(fact - current, 3)
+        if abs(delta) < 0.0001:
+            continue
+        db.add(
+            models.Part2Lot(
+                part_id=part.id,
+                qty=delta,
+                buy_price=part.buy_price or 0.0,
+                sell_price=part.sell_price or 0.0,
+                source="inventory",
+                source_ref=f"Инвентаризация {date.today().isoformat()}",
+                created_at=date.today().isoformat(),
+                edited_by=author,
+            )
+        )
+        applied.append(part.name)
+    db.commit()
+    word = "позиций" if len(applied) != 1 else "позиция"
+    return _part2_redirect(msg=f"Инвентаризация проведена: скорректировано {len(applied)} {word}")
+
+# ==================== конец блока СКЛАД 2.0 ====================
 
 # ==================== СПРАВОЧНИК: НОМЕНКЛАТУРА И ПРАЙС РАБОТ ====================
 

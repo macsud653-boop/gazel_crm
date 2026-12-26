@@ -355,3 +355,63 @@ class PlannerTask(Base):
     goal = relationship("PlannerGoal", back_populates="tasks")
 
 # ================== конец блока Планер ==================
+
+# ================== Склад 2.0 (добавлено 25.12.2026) ==================
+
+PART2_CATEGORIES = [
+    "Запчасти",
+    "Инструменты",
+    "Материалы и спецоснастка",
+    "Технические жидкости (на розлив)",
+    "Моторные масла (на розлив)",
+    "Комплект",
+    "Шины",
+    "Прочее",
+]
+
+
+class Part2(Base):
+    """Карточка номенклатуры Склада 2.0. Остаток = сумма партий."""
+
+    __tablename__ = "parts2"
+
+    id = Column(Integer, primary_key=True, index=True)
+    internal_code = Column(String, default="", index=True)   # ГЗ-2xxxx
+    article = Column(String, default="", index=True)         # Артикул производителя
+    name = Column(String, nullable=False, index=True)
+    category = Column(String, default="Запчасти")
+    unit = Column(String, default="шт")
+    buy_price = Column(Float, default=0.0)                   # текущая закупочная цена
+    sell_price = Column(Float, default=0.0)                  # текущая продажная цена
+    min_qty = Column(Float, default=0.0)
+    ref_stock = Column(Float, default=0.0)                   # справочный остаток из выгрузки 1С (для инвентаризации)
+    note = Column(String, default="")
+    active = Column(Boolean, default=True)
+    created_at = Column(String, default="")
+    edited_by = Column(String(60), default="")
+
+    lots = relationship("Part2Lot", back_populates="part", cascade="all, delete-orphan")
+
+    @property
+    def stock(self) -> float:
+        return round(sum((l.qty or 0.0) for l in self.lots), 3)
+
+
+class Part2Lot(Base):
+    """Партия товара — единица учёта Склада 2.0."""
+
+    __tablename__ = "part2_lots"
+
+    id = Column(Integer, primary_key=True, index=True)
+    part_id = Column(Integer, ForeignKey("parts2.id"), nullable=False, index=True)
+    qty = Column(Float, default=0.0)
+    buy_price = Column(Float, default=0.0)
+    sell_price = Column(Float, default=0.0)
+    source = Column(String, default="manual")   # import | inventory | receipt | manual
+    source_ref = Column(String, default="")     # номер накладной / комментарий
+    created_at = Column(String, default="")
+    edited_by = Column(String(60), default="")
+
+    part = relationship("Part2", back_populates="lots")
+
+# ================== конец блока Склад 2.0 ==================
