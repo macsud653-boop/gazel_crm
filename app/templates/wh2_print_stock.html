@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Остатки склада 2.0 — для пересчёта</title>
+<style>
+@page { size: A4 portrait; margin: 12mm 10mm; }
+* { box-sizing: border-box; }
+body { font-family: 'Segoe UI', Arial, sans-serif; color: #111; font-size: 10.5px; margin: 0; }
+.head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
+.head h1 { font-size: 16px; margin: 0; }
+.head .brand { font-size: 12px; font-weight: 700; color: #444; }
+.meta { color: #555; font-size: 11px; margin-bottom: 10px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid #888; padding: 3px 5px; text-align: left; }
+th { background: #eee; font-size: 9px; text-transform: uppercase; letter-spacing: .04em; }
+tr.cat td { background: #f2f2f2; font-weight: 700; font-size: 11px; }
+td.n { text-align: center; width: 26px; color: #555; }
+td.qty, td.num { text-align: right; white-space: nowrap; }
+td.fact { width: 56px; background: #fff; }
+td.name { word-break: break-word; line-height: 1.25; }
+td.art { white-space: nowrap; font-size: 9.5px; color: #444; }
+.foot { margin-top: 12px; font-size: 10px; color: #444; display: flex; justify-content: space-between; }
+.toolbar { margin: 0 0 10px; padding: 8px 10px; background: #f5f5f5; border: 1px solid #ccc; display: flex; gap: 8px; }
+.toolbar button { padding: 6px 14px; font-size: 12px; cursor: pointer; }
+@media print { .toolbar { display: none; } }
+</style>
+</head>
+<body>
+<div class="toolbar no-print">
+  <button onclick="window.print()">🖨 Печать (Ctrl+P)</button>
+  <button onclick="document.getElementById('backf').submit()">← Назад к складу</button>
+  <form id="backf" action="/warehouse2" method="get"></form>
+</div>
+<div class="head">
+  <h1>Остатки склада — для пересчёта</h1>
+  <div class="brand">ГазельСервисСпб</div>
+</div>
+<div class="meta">Дата: {{ today }} • Позиций: {{ total }} • {{ filters_desc }} • «Факт» — вписать фактическое наличие</div>
+<table>
+  <thead>
+    <tr>
+      <th style="width:26px">№</th>
+      <th style="width:74px">Код</th>
+      <th style="width:96px">Артикул</th>
+      <th>Наименование</th>
+      <th style="width:30px">Ед.</th>
+      <th style="width:52px">Учёт</th>
+      <th style="width:52px">1С</th>
+      <th style="width:56px">Факт</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for cat, items in groups %}
+    <tr class="cat"><td colspan="8">{{ cat }}</td></tr>
+    {% for row in items %}
+    <tr>
+      <td class="n">{{ row.num }}</td>
+      <td class="art">{{ row.part.internal_code or '' }}</td>
+      <td class="art">{{ row.part.article or '' }}</td>
+      <td class="name">{{ row.part.name }}</td>
+      <td>{{ row.part.unit or 'шт' }}</td>
+      <td class="qty">{{ '%g'|format(row.stock) }}</td>
+      <td class="qty">{% if row.part.ref_stock %}{{ '%g'|format(row.part.ref_stock) }}{% else %}—{% endif %}</td>
+      <td class="fact"></td>
+    </tr>
+    {% endfor %}
+  {% endfor %}
+  </tbody>
+</table>
+<div class="foot">
+  <span>Пересчитал: ___________________</span>
+  <span>Дата: {{ today }}</span>
+</div>
+</body>
+</html>

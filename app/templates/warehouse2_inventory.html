@@ -45,6 +45,7 @@
     <button type="submit" class="btn">Найти</button>
   </form>
   <a href="/warehouse2" class="btn">← К складу 2.0</a>
+  <button type="button" class="btn" onclick="wh2invPrintPreview()">🖨 Печать остатков</button>
   <button type="button" class="btn" onclick="wh2invApply()">✔ Провести инвентаризацию</button>
 </div>
 
@@ -118,6 +119,12 @@ document.querySelectorAll('input.fact').forEach(inp => {
     _wh2invSave(map);
   });
 });
+
+function wh2invPrintPreview() {
+  const f = document.querySelector('.wh2inv-bar form');
+  const p = new URLSearchParams({ q: f.q.value, category: f.category.value });
+  window.location.href = '/warehouse2/print?' + p.toString();
+}
 
 function wh2invApply() {
   const map = _wh2invLoad();

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Закупка запчастей</title>
+<style>
+@page { size: A4 portrait; margin: 12mm 10mm; }
+* { box-sizing: border-box; }
+body { font-family: 'Segoe UI', Arial, sans-serif; color: #111; font-size: 11px; margin: 0; }
+.head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
+.head h1 { font-size: 16px; margin: 0; }
+.head .brand { font-size: 12px; font-weight: 700; color: #444; }
+.meta { color: #555; font-size: 11px; margin-bottom: 10px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid #888; padding: 4px 6px; text-align: left; }
+th { background: #eee; font-size: 9px; text-transform: uppercase; letter-spacing: .04em; }
+td.n { text-align: center; width: 26px; color: #555; }
+td.qty, td.num { text-align: right; white-space: nowrap; }
+td.empty { width: 52px; background: #fff; }
+td.name { word-break: break-word; line-height: 1.25; }
+.foot { margin-top: 14px; font-size: 10.5px; color: #444; }
+.foot .row { display: flex; justify-content: space-between; margin-top: 8px; }
+.toolbar { margin: 0 0 10px; padding: 8px 10px; background: #f5f5f5; border: 1px solid #ccc; display: flex; gap: 8px; }
+.toolbar button { padding: 6px 14px; font-size: 12px; cursor: pointer; }
+@media print { .toolbar { display: none; } }
+</style>
+</head>
+<body>
+<div class="toolbar no-print">
+  <button onclick="window.print()">🖨 Печать (Ctrl+P)</button>
+  <button onclick="history.back()">← Назад к списку закупки</button>
+</div>
+<div class="head">
+  <h1>Закупка запчастей</h1>
+  <div class="brand">ГазельСервисСпб</div>
+</div>
+<div class="meta">Дата: {{ today }} • Позиций: {{ total_count }}</div>
+<table>
+  <thead>
+    <tr>
+      <th style="width:26px">№</th>
+      <th>Наименование</th>
+      <th style="width:110px">Артикул</th>
+      <th style="width:56px">Кол-во</th>
+      <th style="width:56px">Закуплено</th>
+      <th style="width:56px">Цена</th>
+      <th style="width:56px">Сумма</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in items %}
+    <tr>
+      <td class="n">{{ row.num }}</td>
+      <td class="name">{{ row.part.name }}</td>
+      <td class="art">{{ row.part.article or row.part.internal_code or '' }}</td>
+      <td class="qty"><b>{{ '%g'|format(row.qty) }}</b> {{ row.part.unit or 'шт' }}</td>
+      <td class="empty"></td>
+      <td class="empty"></td>
+      <td class="empty"></td>
+    </tr>
+  {% endfor %}
+  <tr>
+    <td colspan="6" style="text-align:right; font-weight:700;">ИТОГО:</td>
+    <td class="empty"></td>
+  </tr>
+  </tbody>
+</table>
+<div class="foot">
+  <div class="row"><span>Составил: ___________________</span><span>Подпись: ___________________</span></div>
+</div>
+</body>
+</html>

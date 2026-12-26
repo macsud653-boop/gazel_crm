@@ -3368,6 +3368,235 @@ def warehouse2_inventory_apply(
     word = "позиций" if len(applied) != 1 else "позиция"
     return _part2_redirect(msg=f"Инвентаризация проведена: скорректировано {len(applied)} {word}")
 
+
+# ---------- ПЕЧАТЬ ОСТАТКОВ И СПИСОК ЗАКУПКИ (склад 2.0, добавлено 26.12.2026) ----------
+
+def _wh2_print_parts(db: Session, q: str, category: str, filter_mode: str):
+    """Собирает позиции склада 2.0 для печати остатков (без пагинации)."""
+    q_clean = (q or "").strip().lower()
+    mode = filter_mode if filter_mode in ("in_stock", "out_of_stock", "all", "") else ""
+    base_q = db.query(models.Part2)
+    if category:
+        base_q = base_q.filter(models.Part2.category == category)
+    if q_clean:
+        like = f"%{q_clean}%"
+        base_q = base_q.filter(
+            (func.lower(models.Part2.name).like(like))
+            | (func.lower(func.ifnull(models.Part2.article, "")).like(like))
+            | (func.lower(func.ifnull(models.Part2.internal_code, "")).like(like))
+        )
+    if mode == "in_stock":
+        base_q = base_q.filter(
+            models.Part2.id.in_(
+                db.query(models.Part2Lot.part_id)
+                .group_by(models.Part2Lot.part_id)
+                .having(func.sum(models.Part2Lot.qty) > 0.0001)
+            )
+        )
+    elif mode == "out_of_stock":
+        base_q = base_q.filter(
+            ~models.Part2.id.in_(
+                db.query(models.Part2Lot.part_id)
+                .group_by(models.Part2Lot.part_id)
+                .having(func.sum(models.Part2Lot.qty) > 0.0001)
+            )
+        )
+    rows = base_q.order_by(models.Part2.category.asc(), models.Part2.name.asc()).all()
+    stock_map = _part2_stock_map(db, [p.id for p in rows])
+    # Группировка по категориям со сквозной нумерацией
+    groups = []
+    current_cat, items = None, []
+    num = 0
+    for p in rows:
+        if p.category != current_cat:
+            current_cat = p.category or "Прочее"
+            items = []
+            groups.append((current_cat, items))
+        num += 1
+        items.append({"num": num, "part": p, "stock": stock_map.get(p.id, 0.0)})
+    return groups, len(rows), mode, q_clean
+
+
+@app.get("/warehouse2/print", response_class=HTMLResponse)
+def wh2_print_stock_preview(
+    request: Request,
+    q: str = "",
+    category: str = "",
+    filter_mode: str = "",
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import HTMLResponse as _HResp
+    groups, total, mode, q_clean = _wh2_print_parts(db, q, category, filter_mode)
+    mode_desc = {"": "все позиции", "in_stock": "только в наличии", "out_of_stock": "только без остатка", "all": "все позиции"}.get(mode, "все позиции")
+    cat_desc = f", категория: {category}" if category else ""
+    q_desc = f", поиск: «{q_clean}»" if q_clean else ""
+    html_out = templates.env.get_template("wh2_print_stock.html").render(
+        today=date.today().strftime("%d.%m.%Y"),
+        total=total,
+        filters_desc=mode_desc + cat_desc + q_desc,
+        groups=groups,
+    )
+    return _HResp(html_out)
+
+
+@app.post("/warehouse2/print/service")
+def wh2_print_stock_service(
+    q: str = Form(""),
+    category: str = Form(""),
+    filter_mode: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Печатает остатки склада 2.0 в очередь печати (комп сервиса)."""
+    from app import print_service
+    from app.integrations import html_to_pdf_bytes
+
+    groups, total, mode, q_clean = _wh2_print_parts(db, q, category, filter_mode)
+    mode_desc = {"": "все позиции", "in_stock": "только в наличии", "out_of_stock": "только без остатка", "all": "все позиции"}.get(mode, "все позиции")
+    cat_desc = f", категория: {category}" if category else ""
+    q_desc = f", поиск: «{q_clean}»" if q_clean else ""
+    html_str = templates.env.get_template("wh2_print_stock.html").render(
+        today=date.today().strftime("%d.%m.%Y"),
+        total=total,
+        filters_desc=mode_desc + cat_desc + q_desc,
+        groups=groups,
+    )
+    pdf_bytes = html_to_pdf_bytes(html_str)
+    if not pdf_bytes:
+        return {"ok": False, "error": "Не удалось сформировать PDF: на этом компьютере не найден браузер (Edge, Chrome или Яндекс.Браузер). Установите любой из них или укажите путь в integrations_config.json — ключ pdf_browser_path"}
+    fname = f"Ostatki_sklada2_{date.today():%d%m%Y}.pdf"
+    queued = print_service.queue_to_disk(pdf_bytes, doc_title=fname)
+    if queued.get("ok"):
+        return {"ok": True, "message": f"{fname} → очередь печати на Диске ({total} позиций) — напечатается на компе сервиса", "printer": "print_queue"}
+    return {"ok": False, "error": queued.get("error", "Ошибка очереди печати")}
+
+
+@app.get("/warehouse2/api/understock")
+def warehouse2_api_understock(db: Session = Depends(get_db)):
+    """Позиции, где остаток ниже минимального (для автоподбора в закупку)."""
+    lots = (
+        db.query(models.Part2Lot.part_id, func.sum(models.Part2Lot.qty))
+        .group_by(models.Part2Lot.part_id)
+        .all()
+    )
+    stock_by_part = {r[0]: round(r[1] or 0.0, 3) for r in lots}
+    out = []
+    for p in (
+        db.query(models.Part2)
+        .filter(models.Part2.min_qty > 0)
+        .order_by(models.Part2.category.asc(), models.Part2.name.asc())
+        .all()
+    ):
+        st = stock_by_part.get(p.id, 0.0)
+        if st < (p.min_qty or 0) - 0.0001:
+            out.append(
+                {
+                    "id": p.id,
+                    "internal_code": p.internal_code or "",
+                    "article": p.article or "",
+                    "name": p.name,
+                    "unit": p.unit or "шт",
+                    "stock": st,
+                    "min_qty": p.min_qty or 0.0,
+                    "suggest": round(max(0.0, (p.min_qty or 0) - st), 3),
+                }
+            )
+    return {"ok": True, "items": out}
+
+
+@app.get("/warehouse2/purchase", response_class=HTMLResponse)
+def warehouse2_purchase_page(
+    request: Request,
+    msg: str = "",
+    err: str = "",
+    db: Session = Depends(get_db),
+):
+    return templates.TemplateResponse(
+        request=request,
+        name="warehouse2_purchase.html",
+        context={
+            "page_title": "Закупка — Склад 2.0",
+            "active": "warehouse2",
+            "today": date.today().isoformat(),
+            "msg": msg,
+            "err": err,
+        },
+    )
+
+
+def _wh2_purchase_items(db: Session, payload: str):
+    """Разбирает payload закупки [{'id':..,'qty':..}] → список карточек с количеством."""
+    try:
+        items = json.loads(payload or "[]")
+    except Exception:
+        return None
+    if not isinstance(items, list):
+        return None
+    out = []
+    num = 0
+    for it in items:
+        try:
+            pid = int(it.get("id", 0))
+            qty = round(float(it.get("qty", 0)), 3)
+        except Exception:
+            continue
+        if not pid or qty <= 0:
+            continue
+        part = db.query(models.Part2).filter(models.Part2.id == pid).first()
+        if not part:
+            continue
+        num += 1
+        out.append({"num": num, "part": part, "qty": qty})
+    return out
+
+
+@app.post("/warehouse2/purchase/print", response_class=HTMLResponse)
+def wh2_purchase_print_preview(
+    request: Request,
+    payload: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import HTMLResponse as _HResp
+    items = _wh2_purchase_items(db, payload)
+    if items is None:
+        return _HResp("<h3>Некорректные данные списка закупки. Вернитесь назад и повторите.</h3>", status_code=400)
+    if not items:
+        return _HResp("<h3>Список закупки пуст. Добавьте позиции на странице закупки.</h3>")
+    html_out = templates.env.get_template("wh2_print_purchase.html").render(
+        today=date.today().strftime("%d.%m.%Y"),
+        items=items,
+        total_count=len(items),
+    )
+    return _HResp(html_out)
+
+
+@app.post("/warehouse2/purchase/print/service")
+def wh2_purchase_print_service(
+    payload: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Печатает список закупки в очередь печати (комп сервиса)."""
+    from app import print_service
+    from app.integrations import html_to_pdf_bytes
+
+    items = _wh2_purchase_items(db, payload)
+    if items is None:
+        return {"ok": False, "error": "Некорректные данные списка закупки"}
+    if not items:
+        return {"ok": False, "error": "Список закупки пуст — добавьте позиции"}
+    html_str = templates.env.get_template("wh2_print_purchase.html").render(
+        today=date.today().strftime("%d.%m.%Y"),
+        items=items,
+        total_count=len(items),
+    )
+    pdf_bytes = html_to_pdf_bytes(html_str)
+    if not pdf_bytes:
+        return {"ok": False, "error": "Не удалось сформировать PDF: на этом компьютере не найден браузер (Edge, Chrome или Яндекс.Браузер). Установите любой из них или укажите путь в integrations_config.json — ключ pdf_browser_path"}
+    fname = f"Zakupka_sklada2_{date.today():%d%m%Y}.pdf"
+    queued = print_service.queue_to_disk(pdf_bytes, doc_title=fname)
+    if queued.get("ok"):
+        return {"ok": True, "message": f"{fname} → очередь печати на Диске ({len(items)} позиций) — напечатается на компе сервиса", "printer": "print_queue"}
+    return {"ok": False, "error": queued.get("error", "Ошибка очереди печати")}
+
 # ==================== конец блока СКЛАД 2.0 ====================
 
 # ==================== СПРАВОЧНИК: НОМЕНКЛАТУРА И ПРАЙС РАБОТ ====================

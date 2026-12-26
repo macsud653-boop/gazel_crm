@@ -74,6 +74,9 @@
     <button type="submit" class="btn">Найти</button>
   </form>
   <a href="/warehouse2/inventory" class="btn">📋 Инвентаризация</a>
+  <button type="button" class="btn" onclick="wh2PrintPreview()">🖨 Печать остатков</button>
+  <button type="button" class="btn" onclick="wh2PrintQueue()">🖨 В очередь печати</button>
+  <a href="/warehouse2/purchase" class="btn" id="wh2-buy-btn">🛒 Закупка</a>
   <button type="button" class="btn" onclick="wh2OpenPartModal(null)">+ Добавить позицию</button>
 </div>
 
@@ -110,6 +113,7 @@
       <td class="wh2-price">{% if p.sell_price %}{{ '%.2f'|format(p.sell_price) }} ₽{% else %}—{% endif %}</td>
       <td onclick="event.stopPropagation()">
         <button type="button" class="btn" onclick="wh2OpenPartModal({{ p.id }}, this)">Ред.</button>
+        <button type="button" class="btn" title="Добавить в список закупки" onclick="wh2AddToBuy({{ p.id }})">🛒</button>
       </td>
     </tr>
     <tr class="wh2-lots-row" id="wh2-lots-{{ p.id }}" style="display:none"><td colspan="7"></td></tr>
@@ -349,6 +353,62 @@ async function wh2DeleteLot(lotId, partId) {
   if (!data.ok) { alert(data.error || 'Ошибка удаления'); return; }
   location.reload();
 }
+
+/* ---------- Печать остатков и список закупки ---------- */
+const WH2BUY_KEY = 'wh2_buy_list';
+function wh2BuyLoad() {
+  try { return JSON.parse(localStorage.getItem(WH2BUY_KEY) || '{}'); } catch (e) { return {}; }
+}
+function wh2BuySave(map) { localStorage.setItem(WH2BUY_KEY, JSON.stringify(map)); }
+function wh2BuyUpdateBadge() {
+  const btn = document.getElementById('wh2-buy-btn');
+  if (!btn) return;
+  const n = Object.keys(wh2BuyLoad()).length;
+  btn.textContent = n ? `🛒 Закупка (${n})` : '🛒 Закупка';
+}
+
+function wh2PrintParams() {
+  const form = document.querySelector('.wh2-toolbar form');
+  return new URLSearchParams({
+    q: form.q.value,
+    category: form.category.value,
+    filter_mode: form.filter_mode.value,
+  });
+}
+
+function wh2PrintPreview() {
+  window.location.href = '/warehouse2/print?' + wh2PrintParams().toString();
+}
+
+function wh2PrintQueue() {
+  const p = wh2PrintParams();
+  const fd = new FormData();
+  fd.append('q', p.get('q'));
+  fd.append('category', p.get('category'));
+  fd.append('filter_mode', p.get('filter_mode'));
+  fetch('/warehouse2/print/service', { method: 'POST', body: fd })
+    .then(r => r.json())
+    .then(d => d.ok ? alert(d.message) : alert(d.error || 'Ошибка печати'));
+}
+
+async function wh2AddToBuy(partId) {
+  const m = wh2BuyLoad();
+  if (m[partId] === undefined) {
+    try {
+      const resp = await fetch(`/warehouse2/api/parts/${partId}/lots`);
+      const data = await resp.json();
+      if (data.ok) {
+        const stock = data.stock || 0;
+        const minq = data.part.min_qty || 0;
+        if (minq > stock) m[partId] = String(Math.round((minq - stock) * 1000) / 1000);
+        else m[partId] = '';
+      } else { m[partId] = ''; }
+    } catch (e) { m[partId] = ''; }
+  }
+  wh2BuySave(m);
+  wh2BuyUpdateBadge();
+}
+wh2BuyUpdateBadge();
 </script>
 
 {% endblock %}
